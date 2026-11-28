@@ -35,6 +35,8 @@ fun ExerciseScreen(details: SessionWithExercises, exerciseId: String, busy: Bool
     BackHandler(enabled = !busy, onBack = onBack)
     Column(Modifier.fillMaxSize()) {
         TrainingParticipants(session, partners, busy, onSwitch)
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (message.isNotBlank()) Text(message, modifier = Modifier.padding(horizontal = 24.dp))
         LazyColumn(contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
                 TextButton(onClick = onBack, enabled = !busy) { Text("Back to exercises") }
@@ -52,8 +54,6 @@ fun ExerciseScreen(details: SessionWithExercises, exerciseId: String, busy: Bool
                 Text(exercise.status + if (exercise.actualOrder > 0) " · Recorded order ${exercise.actualOrder}" else "")
                 if (editable) Text("Valid edits save as unfinished. Tap Save set to confirm a completed set. Clear a field to keep it blank; zero is an explicit result.", style = MaterialTheme.typography.bodySmall)
             }
-            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            if (message.isNotBlank()) item { Text(message) }
             items((1..plan.workingSets).toList(), key = { it }) { number ->
                 Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Set $number", style = MaterialTheme.typography.titleLarge)
@@ -61,7 +61,7 @@ fun ExerciseScreen(details: SessionWithExercises, exerciseId: String, busy: Bool
                         val result = results.find { it.setNumber == number && it.side == side }
                         if (editable) {
                             val draft = draftFor(exerciseId, number, side, result, plan.startingWeightKg)
-                            SetEntryRow(number, side, draft, result?.status, busy,
+                            SetEntryRow(number, side, draft, result?.status, busy, bodyweight = plan.weightBasis == "Bodyweight",
                                 onChange = { onChange(exerciseId, number, side, it, plan.weightBasis == "Bodyweight") },
                                 onSave = { onSave(exerciseId, number, side, draft, plan.weightBasis == "Bodyweight") })
                         } else {
@@ -90,8 +90,11 @@ fun ExerciseScreen(details: SessionWithExercises, exerciseId: String, busy: Bool
 }
 
 @Composable
-internal fun SetEntryRow(number: Int, side: String, draft: SetDraft, status: String?, busy: Boolean,
+internal fun SetEntryRow(number: Int, side: String, draft: SetDraft, status: String?, busy: Boolean, bodyweight: Boolean = false,
     onChange: (SetDraft) -> Unit, onSave: () -> Unit) {
+    val error = try { parseSetInput(draft.weight, draft.reps, draft.notes, false, bodyweight); null }
+        catch (invalid: IllegalArgumentException) { invalid.message }
+    val canConfirm = error == null && draft.weight.isNotBlank() && draft.reps.isNotBlank()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(side, style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -103,6 +106,8 @@ internal fun SetEntryRow(number: Int, side: String, draft: SetDraft, status: Str
         OutlinedTextField(value = draft.notes, onValueChange = { onChange(draft.copy(notes = it)) }, enabled = !busy,
             label = { Text("Set notes · $side · $number") }, modifier = Modifier.fillMaxWidth())
         Text(status ?: "Not recorded", style = MaterialTheme.typography.bodySmall)
-        Button(onClick = onSave, enabled = !busy) { Text("Save set $number · $side") }
+        if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        else if (!canConfirm) Text("Enter both weight and reps to confirm. Blank fields remain unfinished.", style = MaterialTheme.typography.bodySmall)
+        Button(onClick = onSave, enabled = !busy && canConfirm) { Text("Save set $number · $side") }
     }
 }

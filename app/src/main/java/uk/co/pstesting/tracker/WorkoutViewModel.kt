@@ -94,7 +94,8 @@ class WorkoutViewModel internal constructor(app: Application, private val savedS
         for (exercise in details.exercises) {
             setDrafts.filterKeys { it.startsWith("set:${exercise.sessionExerciseId}:") }.forEach { (key, draft) ->
                 val parts = key.split(':')
-                val input = parseSetInput(draft.weight, draft.reps, draft.notes, false, exercise.plan.weightBasis == "Bodyweight")
+                val input = try { parseSetInput(draft.weight, draft.reps, draft.notes, false, exercise.plan.weightBasis == "Bodyweight") }
+                    catch (error: IllegalArgumentException) { throw IllegalArgumentException("${exercise.plan.exerciseName}, set ${parts[2]} ${parts[3]}: ${error.message}") }
                 repository.saveSet(exercise.sessionExerciseId, parts[2].toInt(), parts[3], input, false)
             }
         }

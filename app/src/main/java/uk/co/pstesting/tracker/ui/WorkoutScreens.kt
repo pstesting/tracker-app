@@ -140,6 +140,8 @@ fun SessionScreen(details: SessionWithExercises?, notes: String, busy: Boolean, 
     BackHandler(enabled = !busy) { if (active) onSave(session.sessionId, notes) else onClose() }
     Column(Modifier.fillMaxSize()) {
         TrainingParticipants(session, partners, busy, onSwitch)
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (message.isNotBlank()) Text(message, modifier = Modifier.padding(horizontal = 24.dp))
         LazyColumn(contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
                 Text(session.personName, style = MaterialTheme.typography.titleLarge)
@@ -148,8 +150,6 @@ fun SessionScreen(details: SessionWithExercises?, notes: String, busy: Boolean, 
                 Text("${session.status} · Saved on this phone")
                 session.completedAt?.let { Text("Finished ${stamp(it)}") }
             }
-            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            if (message.isNotBlank()) item { Text(message) }
             item { Text("Choose any exercise", style = MaterialTheme.typography.titleLarge) }
             items(details.exercises.sortedBy { it.plan.plannedOrder }, key = { it.sessionExerciseId }) { exercise ->
                 val plan = exercise.plan
