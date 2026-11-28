@@ -2,11 +2,11 @@
 
 Android workout tracker for two participants, with offline session recording and Google Sheets as the shared review record.
 
-## Current slice: ET-1 offline sessions
+## Current slice: ET-2 gym entry
 
-ET-0 connection checks were accepted by the user on 28 November 2026 after correcting workbook sharing. ET-1 adds a Room database, cached workout plans and participant profiles, and separate sessions that can be started, saved, resumed and finished offline. See [ET-1 setup and acceptance checks](docs/ET-1.md).
+ET-0 and ET-1 have been accepted and merged. ET-2 adds exercise selection in any order, immediately saved unfinished entries, confirmed working sets, independent left/right results, skips and one-phone Train together. The tested Room migration preserves ET-1 sessions and cache. See [ET-2 build and acceptance checks](docs/ET-2.md).
 
-Per-set entry is ET-2, weight suggestions are ET-3 and session uploads/history synchronisation are ET-4. ET-1 saves session headers, notes and exercise-plan snapshots locally; it does not manufacture completed exercise results.
+Previous-performance suggestions and progression follow in ET-3; session uploads and cross-phone history follow in ET-4. ET-2 records genuine sets locally, including partial results, and keeps finished sessions read-only.
 
 ## Google connection
 
@@ -18,7 +18,7 @@ This first increment establishes the Android project and the version 1.0 workboo
 - A temporary-tab write/read/delete check using synthetic results only.
 - Durable recovery identifiers, ownership checks and verified cleanup after an interrupted request.
 
-Refreshing the workout cache and running connection checks require internet. Starting, saving, resuming and finishing cached sessions work offline. The temporary connection probe still does not write session-history tables.
+Refreshing the workout cache and running connection checks require internet. Starting, recording sets, saving, resuming and finishing cached sessions work offline. The temporary connection probe still does not write session-history tables.
 
 ## Build and run
 
@@ -41,7 +41,7 @@ Paste the ET-0 **test** workbook link into the app; workbook IDs and account det
 | Path | Purpose |
 | --- | --- |
 | `app/` | Compose workout/connection screens, Room storage, retained consent flow and private recovery storage |
-| `workout-core/` | Shared workout definitions and resolution handoff state |
+| `workout-core/` | Workout definitions, set-entry validation and resolution handoff state |
 | `sheets-core/` | JVM-testable workbook validation and temporary-tab probe |
 | `contract/sheets-schema.json` | Shared headers, field mappings and enum definitions; no personal records |
 | `docs/ET-0.md` | Confirmed requirements, increment boundaries and verification status |
@@ -51,6 +51,6 @@ No workbook URLs, personal workout data, access tokens or signing keys are inclu
 
 ## Verification
 
-CI runs the core JVM tests, Room/persistence and authorisation regression tests under Robolectric, Android lint and debug assembly. Robolectric tests target API 28 and run on JDK 17. The first test run downloads its Android runtime. Device acceptance for the new session screens and real Google-consent rotation remains a manual check; a fake authorisation result cannot prove actual Google consent.
+Linux and Windows CI run the core JVM tests, Room/migration, Compose entry, ViewModel save-ordering and authorisation regression tests under Robolectric, Android lint and debug assembly. Robolectric tests target API 28 and run on JDK 17. The first test run downloads its Android runtime. ET-2 phone acceptance remains a manual check; a fake authorisation result cannot prove actual Google consent.
 
 See [device checklist](docs/DEVICE_CHECKLIST.md) for remaining acceptance checks.

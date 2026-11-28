@@ -11,9 +11,10 @@ android {
         applicationId = "uk.co.pstesting.tracker"
         minSdk = 28
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.0-et1"
+        versionCode = 3
+        versionName = "0.2.0-et2"
     }
+    sourceSets.getByName("test").resources.srcDir("$projectDir/schemas")
     buildFeatures { compose = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
     compileOptions {
@@ -38,6 +39,8 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
     testImplementation(kotlin("test-junit"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("org.robolectric:robolectric:4.16.1")
     testImplementation("androidx.test:core:1.6.1")
 }

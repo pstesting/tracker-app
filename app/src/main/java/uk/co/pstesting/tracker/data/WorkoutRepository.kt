@@ -4,8 +4,7 @@ import androidx.room.withTransaction
 import java.time.Clock
 import java.time.ZoneId
 import java.util.UUID
-import uk.co.pstesting.tracker.workout.WorkoutAssignment
-import uk.co.pstesting.tracker.workout.validateCatalogue
+import uk.co.pstesting.tracker.workout.*
 
 class WorkoutFailure(message: String) : Exception(message)
 
@@ -20,6 +19,7 @@ class WorkoutRepository(
     val settings = dao.observeSettings()
     val sessions = dao.observeSessions()
     fun session(id: String) = dao.observeSession(id)
+    suspend fun sessionDetails(id: String) = dao.sessionDetails(id)
 
     /** A failed download/validation never reaches this transaction or replaces the last good cache. */
     suspend fun replaceCatalogue(workbookId: String, assignments: List<WorkoutAssignment>) {
@@ -42,10 +42,28 @@ class WorkoutRepository(
 
     /** One transaction, plus a primary-key slot per person, prevents duplicate active sessions. */
     suspend fun startSession(personId: String, workoutId: String): String = database.withTransaction {
+        startInTransaction(personId, workoutId)
+    }
+
+    /** Start/resume both people atomically, retaining independent session and exercise IDs. */
+    suspend fun startTogether(firstPerson: String, firstWorkout: String, secondPerson: String, secondWorkout: String): List<String> = database.withTransaction {
+        if (firstPerson == secondPerson) throw WorkoutFailure("Choose two different participants.")
+        val ids = listOf(startInTransaction(firstPerson, firstWorkout), startInTransaction(secondPerson, secondWorkout))
+        val sessions = ids.map { requireNotNull(dao.session(it)) }
+        val groups = sessions.mapNotNull { it.trainingGroupId }.distinct()
+        if (groups.size > 1) throw WorkoutFailure("These sessions already belong to different training pairs. Finish those sessions first.")
+        val group = groups.singleOrNull() ?: newId()
+        if (dao.sessionsInGroup(group).any { it.sessionId !in ids }) throw WorkoutFailure("An active session already belongs to another training pair. Resume or finish it first.")
+        sessions.filter { it.trainingGroupId != group }.forEach { dao.updateSession(it.copy(trainingGroupId = group, revision = it.revision + 1)) }
+        dao.putSettings(settingsInTransaction().copy(selectedPersonId = firstPerson))
+        ids
+    }
+
+    private suspend fun startInTransaction(personId: String, workoutId: String): String {
         val catalogue = dao.catalogue() ?: throw WorkoutFailure("Refresh workouts while online before starting your first session.")
         val existing = dao.activeSession(personId)?.let { dao.session(it.sessionId) }
         if (existing != null) {
-            if (existing.workoutId == workoutId && existing.workbookId == catalogue.catalogue.workbookId) return@withTransaction existing.sessionId
+            if (existing.workoutId == workoutId && existing.workbookId == catalogue.catalogue.workbookId) return existing.sessionId
             throw WorkoutFailure("Resume or finish this person's active session before starting another workout.")
         }
         val plans = catalogue.plans.map { it.plan }.filter { it.personId == personId && it.workoutId == workoutId && it.active }.sortedBy { it.plannedOrder }
@@ -58,10 +76,10 @@ class WorkoutRepository(
             sessionDate = started.atZone(zone).toLocalDate().toString(), timeZone = zone.id,
             writerDeviceId = settingsInTransaction().writerDeviceId, operationId = newId())
         dao.insertSession(session)
-        dao.insertExercises(plans.mapIndexed { index, plan -> SessionExerciseEntity(newId(), session.sessionId, index + 1, plan = plan) })
+        dao.insertExercises(plans.map { plan -> SessionExerciseEntity(newId(), session.sessionId, 0, plan = plan) })
         dao.insertActiveSession(ActiveSessionEntity(personId, session.sessionId))
         dao.putSettings(settingsInTransaction().copy(selectedPersonId = personId))
-        session.sessionId
+        return session.sessionId
     }
 
     suspend fun saveNotes(id: String, notes: String) = database.withTransaction {
@@ -76,6 +94,57 @@ class WorkoutRepository(
         if (session.status == SessionEntity.COMPLETED) return@withTransaction
         dao.updateSession(session.copy(status = SessionEntity.COMPLETED, completedAt = clock.millis(), notes = notes, revision = session.revision + 1))
         dao.clearActiveSession(session.personId, id)
+    }
+
+    /** A saved slot keeps its ID; edits and double taps cannot create extra sets. */
+    suspend fun saveSet(exerciseId: String, number: Int, side: String, input: SetInput, complete: Boolean) = database.withTransaction {
+        val (exercise, session) = editableExercise(exerciseId)
+        if (exercise.status == SKIPPED) throw WorkoutFailure("Undo skip before recording this exercise.")
+        validateSetInput(exercise.plan, number, side, input, complete)
+        val old = dao.set(exerciseId, number, side)
+        val status = if (complete) COMPLETED else DRAFT
+        if (old != null && old.weightKg == input.weightKg && old.reps == input.reps && old.notes == input.notes && old.status == status) return@withTransaction
+        dao.putSet(SetResultEntity(old?.setId ?: newId(), exerciseId, number, side, input.weightKg, input.reps,
+            status, clock.millis(), (old?.revision ?: 0) + 1, input.notes))
+        val order = when {
+            exercise.actualOrder > 0 -> exercise.actualOrder
+            complete -> dao.exercises(session.sessionId).maxOf { it.actualOrder } + 1
+            else -> 0
+        }
+        dao.updateExercise(exercise.copy(actualOrder = order, status = exerciseStatus(exercise), revision = exercise.revision + 1))
+        dao.updateSession(session.copy(revision = session.revision + 1))
+    }
+
+    suspend fun setSkipped(exerciseId: String, skipped: Boolean) = database.withTransaction {
+        val (exercise, session) = editableExercise(exerciseId)
+        val status = if (skipped) SKIPPED else exerciseStatus(exercise)
+        if (exercise.status != status) {
+            dao.updateExercise(exercise.copy(status = status, revision = exercise.revision + 1))
+            dao.updateSession(session.copy(revision = session.revision + 1))
+        }
+    }
+
+    suspend fun saveExerciseNotes(exerciseId: String, notes: String) = database.withTransaction {
+        val (exercise, session) = editableExercise(exerciseId)
+        if (exercise.notes != notes) {
+            dao.updateExercise(exercise.copy(notes = notes, revision = exercise.revision + 1))
+            dao.updateSession(session.copy(revision = session.revision + 1))
+        }
+    }
+
+    private suspend fun editableExercise(id: String): Pair<SessionExerciseEntity, SessionEntity> {
+        val exercise = dao.exercise(id) ?: throw WorkoutFailure("Exercise not found in this session.")
+        val session = dao.session(exercise.sessionId) ?: throw WorkoutFailure("Session not found on this phone.")
+        if (session.status != SessionEntity.ACTIVE) throw WorkoutFailure("This session is already finished. Its results are read-only.")
+        return exercise to session
+    }
+
+    private suspend fun exerciseStatus(exercise: SessionExerciseEntity): String {
+        val sets = dao.sets(exercise.sessionExerciseId)
+        val complete = (1..exercise.plan.workingSets).all { number -> exercise.plan.sides().all { side ->
+            sets.any { it.setNumber == number && it.side == side && it.status == COMPLETED && it.setType == WORKING && it.weightKg != null && it.reps != null }
+        } }
+        return when { complete -> COMPLETED; sets.isNotEmpty() -> IN_PROGRESS; else -> PLANNED }
     }
 
     private suspend fun settingsInTransaction(): LocalSettingsEntity = dao.settings()
