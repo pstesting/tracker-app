@@ -12,7 +12,7 @@ class WorkoutFailure(message: String) : Exception(message)
 class WorkoutRepository(
     private val database: TrackerDatabase,
     private val clock: Clock = Clock.systemUTC(),
-    private val zone: ZoneId = ZoneId.systemDefault(),
+    private val zoneProvider: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
     private val dao = database.trackerDao()
     val catalogue = dao.observeCatalogue()
@@ -51,6 +51,7 @@ class WorkoutRepository(
         val plans = catalogue.plans.map { it.plan }.filter { it.personId == personId && it.workoutId == workoutId && it.active }.sortedBy { it.plannedOrder }
         if (plans.isEmpty()) throw WorkoutFailure("This workout has no active exercises in the cached plan. Refresh workouts if it has changed.")
         val started = clock.instant()
+        val zone = zoneProvider()
         val session = SessionEntity(sessionId = newId(), personId = personId, personName = plans.first().personName,
             workbookId = catalogue.catalogue.workbookId, workoutId = workoutId, workoutName = plans.first().workoutName,
             catalogueRevisionId = catalogue.catalogue.revisionId, startedAt = started.toEpochMilli(),

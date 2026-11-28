@@ -6,6 +6,7 @@
 - Cache the complete plan, its source workbook, refresh time and revision in Room. The screen displays the last refresh time. Failed downloads/validation leave the last good cache intact; replacement of metadata, profiles and rows is transactional.
 - Choose either participant independently of the Google account. Each phone remembers its last selected participant.
 - Start a workout offline from the cache. Save its session ID, date/time/timezone, writer-device identity and a snapshot of every active exercise assignment in one transaction.
+- Resolve the phone's current timezone for each new session, even after travelling while the app remains open. Earlier sessions retain their original local date and timezone; timestamps remain UTC instants.
 - Resume from In progress after closing the app or restarting the phone. Save and close stores notes while retaining the active session. Finish stores the notes/completion time and moves the session into Finished sessions.
 - Keep one active session per participant on this phone. Repeated/concurrent starts of the same workout return that active session; a different workout requires finishing or resuming the active one first.
 - Use both profiles on the same phone, with separate session IDs, notes and exercise snapshots. ET-2 adds the fuller gym-entry/Train together interaction.
@@ -39,6 +40,8 @@ From the project root, on Windows PowerShell:
 ```
 
 The APK is `app\build\outputs\apk\debug\app-debug.apk`. Install it as an update using the same local debug key already registered with Google. The application ID remains `uk.co.pstesting.tracker`; version is `0.1.0-et1`, versionCode 2. The existing Android OAuth client is valid for the same package and signing certificate.
+
+CI runs the same checks on Linux and Windows. Repository tests use isolated disk databases in short temporary directories, avoiding Windows native SQLite path limits while still checking close/reopen persistence. Their temporary files are removed after the database is closed.
 
 ## Acceptance on both phones
 

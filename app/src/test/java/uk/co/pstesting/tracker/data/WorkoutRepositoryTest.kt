@@ -8,16 +8,19 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import uk.co.pstesting.tracker.workout.WorkoutAssignment
+import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.util.UUID
+import java.util.TimeZone
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -35,17 +38,21 @@ internal fun examplePlan(person: String = "example_a", weight: Double = 10.0, ac
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class WorkoutRepositoryTest {
+    // Robolectric's app data path includes the test name. Long names plus a UUID
+    // database filename can exceed native SQLite's Windows path limit.
+    // Keep a real, isolated disk database with a short path, including on reopen.
+    @get:Rule val databaseDirectory = TemporaryFolder()
     private lateinit var context: Context
     private lateinit var database: TrackerDatabase
     private lateinit var repository: WorkoutRepository
-    private val name = "test-${UUID.randomUUID()}.db"
+    private val name get() = File(databaseDirectory.root, "tracker.db").absolutePath
     private val clock = Clock.fixed(Instant.parse("2026-07-01T23:30:00Z"), ZoneOffset.UTC)
     private fun open() {
         database = Room.databaseBuilder(context, TrackerDatabase::class.java, name).allowMainThreadQueries().build()
-        repository = WorkoutRepository(database, clock, ZoneId.of("Europe/London"))
+        repository = WorkoutRepository(database, clock) { ZoneId.of("Europe/London") }
     }
     @Before fun setup() { context = ApplicationProvider.getApplicationContext(); open() }
-    @After fun cleanup() { database.close(); context.deleteDatabase(name) }
+    @After fun cleanup() { if (::database.isInitialized) database.close() }
 
     @Test fun `cached profiles and session snapshots survive database close and reopen`(): Unit = runBlocking {
         repository.replaceCatalogue("example_workbook", listOf(examplePlan(), examplePlan("example_b", 5.0)))
@@ -161,6 +168,50 @@ class WorkoutRepositoryTest {
         assertEquals("2026-07-02", session.sessionDate)
         assertEquals("Europe/London", session.timeZone)
         assertEquals(clock.millis(), session.startedAt)
+    }
+
+    @Test fun `each new session resolves the injected timezone once and keeps previous snapshots`(): Unit = runBlocking {
+        var zone: ZoneId = ZoneOffset.UTC
+        var resolutions = 0
+        repository = WorkoutRepository(database, clock) { resolutions++; zone }
+        repository.replaceCatalogue("example_workbook", listOf(examplePlan(), examplePlan("example_b")))
+        val firstId = repository.startSession("example_a", "example_workout")
+        val first = database.trackerDao().session(firstId)!!
+        assertEquals("2026-07-01", first.sessionDate)
+        assertEquals("Z", first.timeZone)
+
+        zone = ZoneId.of("Europe/London")
+        val secondId = repository.startSession("example_b", "example_workout")
+        val second = database.trackerDao().session(secondId)!!
+        assertEquals("2026-07-02", second.sessionDate)
+        assertEquals("Europe/London", second.timeZone)
+        assertEquals(first.startedAt, second.startedAt)
+        assertEquals(firstId, repository.startSession("example_a", "example_workout"))
+        assertEquals(first, database.trackerDao().session(firstId))
+        assertEquals(2, resolutions)
+    }
+
+    @Test fun `default provider follows system timezone changes without recreating the repository`(): Unit = runBlocking {
+        val original = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            repository = WorkoutRepository(database, clock)
+            repository.replaceCatalogue("example_workbook", listOf(examplePlan(), examplePlan("example_b")))
+            val firstId = repository.startSession("example_a", "example_workout")
+            val first = database.trackerDao().session(firstId)!!
+            assertEquals("UTC", first.timeZone)
+            assertEquals("2026-07-01", first.sessionDate)
+
+            TimeZone.setDefault(TimeZone.getTimeZone("Europe/London"))
+            val secondId = repository.startSession("example_b", "example_workout")
+            val second = database.trackerDao().session(secondId)!!
+            assertEquals("Europe/London", second.timeZone)
+            assertEquals("2026-07-02", second.sessionDate)
+            assertEquals(clock.millis(), second.startedAt)
+            assertEquals(first, database.trackerDao().session(firstId))
+        } finally {
+            TimeZone.setDefault(original)
+        }
     }
 
     @Test fun `preferred person and device identity survive reopen`(): Unit = runBlocking {
