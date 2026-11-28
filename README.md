@@ -2,7 +2,13 @@
 
 Android workout tracker for two participants, with offline session recording and Google Sheets as the shared review record.
 
-## ET-0 connection prototype
+## Current slice: ET-1 offline sessions
+
+ET-0 connection checks were accepted by the user on 28 November 2026 after correcting workbook sharing. ET-1 adds a Room database, cached workout plans and participant profiles, and separate sessions that can be started, saved, resumed and finished offline. See [ET-1 setup and acceptance checks](docs/ET-1.md).
+
+Per-set entry is ET-2, weight suggestions are ET-3 and session uploads/history synchronisation are ET-4. ET-1 saves session headers, notes and exercise-plan snapshots locally; it does not manufacture completed exercise results.
+
+## Google connection
 
 This first increment establishes the Android project and the version 1.0 workbook contract. It provides:
 
@@ -12,14 +18,14 @@ This first increment establishes the Android project and the version 1.0 workboo
 - A temporary-tab write/read/delete check using synthetic results only.
 - Durable recovery identifiers, ownership checks and verified cleanup after an interrupted request.
 
-Actual workout logging, offline sessions and end-of-workout synchronisation follow in ET-1 onwards. The connection prototype requires internet. It does not write session-history tables.
+Refreshing the workout cache and running connection checks require internet. Starting, saving, resuming and finishing cached sessions work offline. The temporary connection probe still does not write session-history tables.
 
 ## Build and run
 
 Open this folder as a Gradle Android project in Android Studio, with JDK 17 or 21, Android SDK platform 36 and Build Tools 35.0.0. IntelliJ IDEA with compatible Android support can also open it.
 
 ```bash
-./gradlew :sheets-core:test :app:lintDebug :app:assembleDebug
+./gradlew :sheets-core:test :workout-core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ./gradlew :app:signingReport
 ./gradlew :app:installDebug
 ```
@@ -34,7 +40,8 @@ Paste the ET-0 **test** workbook link into the app; workbook IDs and account det
 
 | Path | Purpose |
 | --- | --- |
-| `app/` | Compose connection screen, Google account/consent flow and private recovery storage |
+| `app/` | Compose workout/connection screens, Room storage, retained consent flow and private recovery storage |
+| `workout-core/` | Shared workout definitions and resolution handoff state |
 | `sheets-core/` | JVM-testable workbook validation and temporary-tab probe |
 | `contract/sheets-schema.json` | Shared headers, field mappings and enum definitions; no personal records |
 | `docs/ET-0.md` | Confirmed requirements, increment boundaries and verification status |
@@ -44,6 +51,6 @@ No workbook URLs, personal workout data, access tokens or signing keys are inclu
 
 ## Verification
 
-CI runs the JVM tests, Android lint and debug assembly. Device Google consent and access checks must be run against the actual Google Cloud OAuth registration and the chosen test workbook on each phone; a connector or fake transport cannot prove them.
+CI runs the core JVM tests, Room/persistence and authorisation regression tests under Robolectric, Android lint and debug assembly. Robolectric tests target API 28 and run on JDK 17. The first test run downloads its Android runtime. Device acceptance for the new session screens and real Google-consent rotation remains a manual check; a fake authorisation result cannot prove actual Google consent.
 
 See [device checklist](docs/DEVICE_CHECKLIST.md) for remaining acceptance checks.

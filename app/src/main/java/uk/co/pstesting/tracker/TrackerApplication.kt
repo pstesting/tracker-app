@@ -1,0 +1,11 @@
+package uk.co.pstesting.tracker
+
+import android.app.Application
+import androidx.room.Room
+import uk.co.pstesting.tracker.data.TrackerDatabase
+import uk.co.pstesting.tracker.data.WorkoutRepository
+
+class TrackerApplication : Application() {
+    private val database by lazy { Room.databaseBuilder(this, TrackerDatabase::class.java, "tracker.db").build() }
+    val workouts by lazy { WorkoutRepository(database) }
+}

@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "TrackerApp"
-include(":app", ":sheets-core")
+include(":app", ":sheets-core", ":workout-core")

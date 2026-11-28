@@ -1,6 +1,14 @@
 package uk.co.pstesting.tracker
 
 import android.app.Application
+import android.app.PendingIntent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import uk.co.pstesting.tracker.data.WorkoutRepository
+import uk.co.pstesting.tracker.sheets.WorkbookContract
+import uk.co.pstesting.tracker.workout.ResolutionHandoff
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,9 +28,22 @@ import uk.co.pstesting.tracker.sheets.ProbeJournal
 import uk.co.pstesting.tracker.sheets.SheetsProbe
 import uk.co.pstesting.tracker.sheets.spreadsheetId
 
-enum class CheckAction { READ, WRITE, RECOVER }
+enum class CheckAction { READ, WRITE, RECOVER, REFRESH }
 
-class ConnectionViewModel(app: Application, private val state: SavedStateHandle) : AndroidViewModel(app) {
+class ConnectionViewModel(
+    app: Application,
+    private val state: SavedStateHandle,
+    private val authorizer: GoogleAuthorizer,
+    private val repository: WorkoutRepository,
+) : AndroidViewModel(app) {
+    constructor(app: Application, state: SavedStateHandle) : this(app, state, PlayServicesAuthorizer(app), (app as TrackerApplication).workouts)
+    private val handoff = ResolutionHandoff<PendingIntent>()
+    private val resolutionState = MutableStateFlow<ResolutionHandoff.Ticket<PendingIntent>?>(null)
+    val pendingResolution = resolutionState.asStateFlow()
+    private var generation = 0L
+    private var action: CheckAction? = null
+    private var actionWorkbook = ""
+
     private val preferences = app.getSharedPreferences("et0_connection", 0)
     private val journal = object : ProbeJournal {
         override fun read(): PendingProbe? {
@@ -48,7 +69,7 @@ class ConnectionViewModel(app: Application, private val state: SavedStateHandle)
 
     var workbook by mutableStateOf(state.get<String>("workbook") ?: preferences.getString("workbook", "").orEmpty())
         private set
-    var accountName by mutableStateOf(state.get<String>("account"))
+    var accountName by mutableStateOf(state.get<String>("account") ?: preferences.getString("account", null))
         private set
     var busy by mutableStateOf(false)
         private set
@@ -72,10 +93,12 @@ class ConnectionViewModel(app: Application, private val state: SavedStateHandle)
     fun selectAccount(name: String) {
         accountName = name
         state["account"] = name
+        preferences.edit().putString("account", name).apply()
         status = "Google account selected. Choose a connection check."
     }
 
-    fun prepare(action: CheckAction): Boolean {
+    private fun prepare(requestedAction: CheckAction): Boolean {
+        val action = requestedAction
         if (busy) return false
         if (accountName == null) { status = "Choose a Google account first."; return false }
         try {
@@ -86,34 +109,95 @@ class ConnectionViewModel(app: Application, private val state: SavedStateHandle)
             status = error.message.orEmpty()
             return false
         }
-        state["action"] = action.name
+        this.action = action
+        actionWorkbook = workbook
         busy = true
         status = "Requesting Google access…"
         return true
     }
 
+    fun request(requestedAction: CheckAction) {
+        if (!prepare(requestedAction)) return
+        val requestGeneration = ++generation
+        try {
+            authorizer.authorize(requireNotNull(accountName), { result ->
+                if (generation == requestGeneration) receiveAccess(result)
+            }, {
+                if (generation == requestGeneration) authorisationFailed("Google access failed. Check the package name, signing SHA-1, test users and Sheets API setup.")
+            })
+        } catch (_: Exception) {
+            authorisationFailed("Google access could not be requested. Check Google Play services and try again.")
+        }
+    }
+
+    fun receiveAccess(result: GoogleAccess) {
+        when (result) {
+            is GoogleAccess.Consent -> {
+                if (action == null) return
+                resolutionState.value = handoff.offer(result.intent)
+                status = "Waiting for Google consent…"
+            }
+            is GoogleAccess.Granted -> authorised(result.token)
+            GoogleAccess.MissingPermission -> authorisationFailed("Spreadsheet access was not granted. Select the operation again when ready.")
+        }
+    }
+
+    fun launchResolution(ticketId: Long, launcher: ActivityResultLauncher<IntentSenderRequest>) {
+        try {
+            if (handoff.deliver(ticketId) { intent -> launcher.launch(IntentSenderRequest.Builder(intent.intentSender).build()) }) {
+                resolutionState.value = null
+            }
+        } catch (_: IllegalStateException) {
+            // Configuration change unregistered the old launcher. Keep the ticket for the next STARTED Activity.
+            status = "Waiting for Google consent…"
+        } catch (_: Exception) {
+            authorisationFailed("Google consent could not be opened. Try again.")
+        }
+    }
+
+    override fun onCleared() {
+        generation++
+        super.onCleared()
+    }
+
     fun authorisationFailed(message: String) {
         busy = false
-        state.remove<String>("action")
+        action = null
+        handoff.complete()
+        resolutionState.value = null
         status = message
     }
 
     fun authorised(token: String) {
-        val action = state.get<String>("action")?.let { runCatching { CheckAction.valueOf(it) }.getOrNull() }
-        state.remove<String>("action")
-        if (action == null) { authorisationFailed("Google access returned without an active check. Select the check again."); return }
-        val input = workbook
+        val requestedAction = action
+        action = null
+        handoff.complete()
+        resolutionState.value = null
+        if (requestedAction == null) { authorisationFailed("Google access returned without an active check. Select the check again."); return }
+        val input = actionWorkbook
         busy = true
         status = "Checking the test workbook…"
         viewModelScope.launch {
             try {
-                val report = withContext(Dispatchers.IO) {
-                    val probe = SheetsProbe(GoogleSheetsTransport(token), journal)
-                    if (action == CheckAction.RECOVER) probe.recover() else probe.run(input, action == CheckAction.WRITE)
+                if (requestedAction == CheckAction.REFRESH) {
+                    val rows = withContext(Dispatchers.IO) {
+                        val id = spreadsheetId(input)
+                        val rows = WorkbookContract.bundled().load(GoogleSheetsTransport(token), id)
+                        repository.replaceCatalogue(id, rows)
+                        rows
+                    }
+                    status = "Workouts saved on this phone: ${rows.size} exercise entries for ${rows.map { it.personId }.distinct().size} people. You can now use Workouts offline."
+                } else {
+                    val report = withContext(Dispatchers.IO) {
+                        val probe = SheetsProbe(GoogleSheetsTransport(token), journal)
+                        if (requestedAction == CheckAction.RECOVER) probe.recover() else probe.run(input, requestedAction == CheckAction.WRITE)
+                    }
+                    showReport(report, requestedAction)
                 }
-                showReport(report, action)
+            } catch (error: ProbeFailure) {
+                status = "${error.message} Previously cached workouts and local sessions remain available."
             } catch (_: Exception) {
-                status = "The check was interrupted. Inspect the recovery status before trying another write."
+                status = "Could not finish the operation. Previously saved workouts and sessions remain on this phone. Check recovery before trying another temporary write."
             } finally {
                 busy = false
                 refreshRecovery()

@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <application
+        android:name=".TrackerApplication"
         android:label="Tracker App"
         android:icon="@drawable/ic_tracker"
         android:theme="@style/AppTheme"
