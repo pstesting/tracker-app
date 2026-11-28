@@ -21,10 +21,12 @@ import kotlin.test.*
 @Config(sdk = [28])
 class DatabaseMigrationTest {
     @get:Rule val directory = TemporaryFolder()
-    @Test fun `upgrade keeps ET1 cache active and completed sessions and local identity`(): Unit = runBlocking {
+    @Test fun `upgrade keeps ET1 cache active and completed sessions and local identity`(): Unit = verifyUpgrade(1)
+    @Test fun `upgrade keeps ET2 actual results drafts notes and training association`(): Unit = verifyUpgrade(2)
+    private fun verifyUpgrade(version: Int): Unit = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val path = File(directory.root, "migration.db").absolutePath
-        val schema = JSONObject(requireNotNull(javaClass.getResourceAsStream("/uk.co.pstesting.tracker.data.TrackerDatabase/1.json"))
+        val schema = JSONObject(requireNotNull(javaClass.getResourceAsStream("/uk.co.pstesting.tracker.data.TrackerDatabase/$version.json"))
             .bufferedReader().use { it.readText() }).getJSONObject("database")
         context.openOrCreateDatabase(path, Context.MODE_PRIVATE, null).use { db ->
             val entities = schema.getJSONArray("entities")
@@ -46,15 +48,24 @@ class DatabaseMigrationTest {
                     "workbookId" to "original_workbook", "workoutId" to "example_workout", "workoutName" to "Example workout", "catalogueRevisionId" to "original_revision",
                     "startedAt" to 100L, "sessionDate" to "2026-11-28", "timeZone" to "Europe/London", "status" to if (id == "active") "Active" else "Completed",
                     "completedAt" to if (id == "active") null else 200L, "notes" to "Original $id notes", "writerDeviceId" to "original_device", "revision" to 3,
-                    "operationId" to "operation_$id", "syncState" to "Local only"))
+                    "operationId" to "operation_$id", "syncState" to "Local only").apply {
+                        if (version == 2 && id == "active") put("trainingGroupId", "original_pair")
+                    })
                 db.insertOrThrow("session_exercises", null, planValues().apply {
-                    put("sessionExerciseId", "exercise_$id"); put("sessionId", id); put("actualOrder", 1); put("status", "Planned")
+                    put("sessionExerciseId", "exercise_$id"); put("sessionId", id); put("actualOrder", if (version == 1 || id == "active") 1 else 0); put("status", if (version == 2 && id == "active") "In progress" else "Planned")
+                    if (version == 2) { put("revision", 4); put("notes", "Original exercise notes") }
                 })
             }
             db.insertOrThrow("active_sessions", null, values("personId" to "example_a", "sessionId" to "active"))
-            db.version = 1
+            if (version == 2) {
+                db.insertOrThrow("set_results", null, values("setId" to "original_set", "sessionExerciseId" to "exercise_active", "setNumber" to 1,
+                    "side" to "Left", "weightKg" to 10.5, "reps" to 8, "status" to "Completed", "recordedAt" to 150L, "revision" to 2, "notes" to "Original set notes", "setType" to "Working"))
+                db.insertOrThrow("set_results", null, values("setId" to "draft_set", "sessionExerciseId" to "exercise_active", "setNumber" to 1,
+                    "side" to "Right", "weightKg" to null, "reps" to 0, "status" to "Draft", "recordedAt" to 160L, "revision" to 1, "notes" to "Unfinished side", "setType" to "Working"))
+            }
+            db.version = version
         }
-        val database = Room.databaseBuilder(context, TrackerDatabase::class.java, path).addMigrations(TrackerDatabase.MIGRATION_1_2).allowMainThreadQueries().build()
+        val database = Room.databaseBuilder(context, TrackerDatabase::class.java, path).addMigrations(TrackerDatabase.MIGRATION_1_2, TrackerDatabase.MIGRATION_2_3).allowMainThreadQueries().build()
         try {
             val dao = database.trackerDao()
             assertEquals("original_device", dao.settings()!!.writerDeviceId)
@@ -64,18 +75,28 @@ class DatabaseMigrationTest {
                 val session = dao.sessionDetails(id)!!
                 assertEquals("Original $id notes", session.session.notes)
                 assertEquals(3, session.session.revision)
-                assertNull(session.session.trainingGroupId)
+                assertEquals(if (version == 2 && id == "active") "original_pair" else null, session.session.trainingGroupId)
                 assertEquals(1, session.exercises.single().plan.plannedOrder)
-                assertEquals(0, session.exercises.single().actualOrder)
-                assertEquals("Planned", session.exercises.single().status)
-                assertTrue(session.sets.isEmpty())
+                assertEquals(if (version == 2 && id == "active") 1 else 0, session.exercises.single().actualOrder)
+                assertEquals(if (version == 2 && id == "active") "In progress" else "Planned", session.exercises.single().status)
+                assertEquals(if (version == 2) "Original exercise notes" else "", session.exercises.single().notes)
+                assertEquals(10.0, session.exercises.single().suggestedWeightKg)
+                assertNull(session.exercises.single().suggestionSourceSessionId)
+                if (version == 2 && id == "active") {
+                    assertEquals(2, session.sets.size)
+                    val original = session.sets.single { it.setId == "original_set" }
+                    assertEquals(10.5, original.weightKg); assertEquals(8, original.reps); assertEquals(2, original.revision)
+                    assertEquals("Original set notes", original.notes)
+                    val draft = session.sets.single { it.setId == "draft_set" }
+                    assertNull(draft.weightKg); assertEquals(0, draft.reps); assertEquals("Draft", draft.status)
+                } else assertTrue(session.sets.isEmpty())
             }
             val repository = WorkoutRepository(database)
             assertEquals("active", repository.startSession("example_a", "example_workout"))
             repository.saveSet("exercise_active", 1, LEFT, SetInput(10.0, 8), true)
-            assertEquals(1, dao.sessionDetails("active")!!.sets.size)
+            assertEquals(if (version == 1) 1 else 2, dao.sessionDetails("active")!!.sets.size)
             assertEquals("Completed", dao.session("finished")!!.status)
-            assertEquals(1, dao.sessionDetails("finished")!!.exercises.single().revision)
+            assertEquals(if (version == 1) 1 else 4, dao.sessionDetails("finished")!!.exercises.single().revision)
         } finally { database.close() }
     }
     private fun planValues() = examplePlan().let { p -> values(
