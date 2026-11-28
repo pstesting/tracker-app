@@ -14,7 +14,9 @@ Device-only `AuthorizationClient` access does not need a web client, backend sec
 
 ## On the phones
 
-Open Tracker App, paste the ET-0 test workbook link, choose the intended account, and run the read check. Google consent is requested at that action. Then run the temporary write/cleanup check and confirm you selected the test copy.
+Open Google connection in Tracker App, paste the structured workbook link and choose the intended account. Use Refresh workouts for offline use to cache the validated plan and both participant profiles. Check read access and the temporary write/cleanup check remain available for diagnostics; only run the temporary write check against the test copy. Google consent is requested when an online operation needs it.
+
+The test copy and original tracker have independent sharing. A work-owned test workbook must be shared with the personal Google account selected on the phone if that is the account you authorise. Cloud project ownership and inclusion on the OAuth test-user list do not themselves grant workbook access.
 
 The prototype intentionally uses the spreadsheets scope to prove access to an existing shared workbook selected by pasted link. A pasted ID alone does not grant `drive.file` access. Before finalising ET-4, assess a supported per-file picker/grant route with `drive.file` on both phones, or deliberately retain/document spreadsheets access for the personal app. This prototype does not claim a file-scoped grant.
 

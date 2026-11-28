@@ -6,6 +6,7 @@ java {
 }
 sourceSets.main { resources.srcDir(rootProject.file("contract")) }
 dependencies {
+    implementation(project(":workout-core"))
     // Android supplies org.json; the JVM tests use the same API with a real implementation.
     compileOnly("org.json:json:20240303")
     testImplementation("org.json:json:20240303")

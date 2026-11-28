@@ -6,6 +6,9 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
 import java.util.UUID
+import uk.co.pstesting.tracker.workout.WorkoutAssignment
+import uk.co.pstesting.tracker.workout.personId
+import uk.co.pstesting.tracker.workout.validateCatalogue
 
 class ProbeFailure(message: String) : Exception(message)
 
@@ -99,13 +102,16 @@ class WorkbookContract(private val schema: JSONObject) {
         ))
     }
 
-    fun validate(transport: SheetsTransport, id: String): Int {
+    fun validate(transport: SheetsTransport, id: String): Int = load(transport, id).size
+
+    fun load(transport: SheetsTransport, id: String): List<WorkoutAssignment> {
         fun values(range: String) = transport.request("GET", "$id/values/${encoded(range)}?valueRenderOption=UNFORMATTED_VALUE")
             .array("values")
         val version = values(schema.getString("version_cell")).optJSONArray(0)?.opt(0)?.toString()
         if (version != schema.getString("schema_version")) throw ProbeFailure("Workbook schema version is missing or unsupported. Use the ET-0 workbook.")
         val tables = schema.getJSONObject("tables")
-        var count = 0
+        val assignments = mutableListOf<WorkoutAssignment>()
+        val orders = mutableMapOf<Pair<String, String>, Int>()
         for (name in tables.keys()) {
             val grid = values(if (name == "WorkoutPlan") quoted(name) else "${quoted(name)}!1:1")
             val headers = grid.optJSONArray(0)?.list()?.map { it?.toString()?.trim().orEmpty() }.orEmpty()
@@ -151,11 +157,28 @@ class WorkbookContract(private val schema: JSONObject) {
                 val context = listOf(cell("Equipment"), cell("Weight basis"), cell("Repetition mode"))
                 val previous = contexts.put(cell("Exercise ID").toString(), context)
                 if (previous != null && previous != context) invalid("Exercise ID used with different equipment or load conventions")
-                count++
+                val participantName = cell("Person").toString().trim()
+                val participantId = personId(participantName)
+                val workoutId = cell("Workout ID").toString()
+                val key = participantId to workoutId
+                val order = (orders[key] ?: 0) + 1
+                orders[key] = order
+                assignments += WorkoutAssignment(
+                    planId = cell("Plan ID").toString(), personId = participantId, personName = participantName,
+                    workoutId = workoutId, workoutName = cell("Workout").toString().trim(), plannedOrder = order,
+                    pair = cell("Pair")?.toString().orEmpty(), exerciseId = cell("Exercise ID").toString(),
+                    exerciseName = cell("Exercise").toString().trim(), startingWeightKg = (cell("Starting weight (kg)") as Number).toDouble(),
+                    weightBasis = cell("Weight basis").toString(), equipment = cell("Equipment").toString(),
+                    equipmentCount = equipmentCount?.toInt(), repetitionMode = cell("Repetition mode").toString(),
+                    workingSets = (cell("Working sets") as Number).toInt(), targetReps = (cell("Target reps") as Number).toInt(),
+                    defaultIncreaseKg = (cell("Default increase (kg)") as Number).toDouble(), progression = cell("Progression").toString(),
+                    active = cell("Active") as Boolean, notes = cell("Notes")?.toString().orEmpty(),
+                )
             }
         }
-        if (count == 0) throw ProbeFailure("WorkoutPlan has no exercise rows.")
-        return count
+        try { validateCatalogue(assignments) }
+        catch (error: IllegalArgumentException) { throw ProbeFailure(error.message ?: "WorkoutPlan has inconsistent identities.") }
+        return assignments
     }
 }
 

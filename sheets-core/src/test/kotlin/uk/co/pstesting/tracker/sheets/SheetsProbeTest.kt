@@ -40,6 +40,9 @@ private class FakeSheets : SheetsTransport {
     var duplicateHeader = false
     var duplicatePlanId = false
     var missingWeight = false
+    var secondPerson = "Example B"
+    var startingWeight: Number = 10
+    var active = true
 
     override fun request(method: String, path: String, body: JSONObject?): JSONObject {
         calls.add(Triple(method, path, body))
@@ -92,7 +95,7 @@ private class FakeSheets : SheetsTransport {
                     "Workout" -> "Example workout"
                     "Pair" -> "A"
                     "Exercise" -> "Example exercise"
-                    "Starting weight (kg)" -> if (missingWeight) JSONObject.NULL else 10
+                    "Starting weight (kg)" -> if (missingWeight) JSONObject.NULL else startingWeight
                     "Weight basis" -> "Combined"
                     "Equipment" -> "Dumbbell"
                     "Repetition mode" -> "Per side"
@@ -100,14 +103,14 @@ private class FakeSheets : SheetsTransport {
                     "Target reps" -> 12
                     "Default increase (kg)" -> 1
                     "Progression" -> "3 x 12"
-                    "Active" -> true
+                    "Active" -> active
                     "Plan ID" -> id
                     "Workout ID" -> "example_workout"
                     "Exercise ID" -> "example_exercise"
                     else -> ""
                 }
             })
-            return JSONObject().put("values", JSONArray().put(JSONArray(h)).put(row("Example A", "plan_a")).put(row("Example B", if (duplicatePlanId) "plan_a" else "plan_b")))
+            return JSONObject().put("values", JSONArray().put(JSONArray(h)).put(row("Example A", "plan_a")).put(row(secondPerson, if (duplicatePlanId) "plan_a" else "plan_b")))
         }
         if (name in listOf("Sessions", "SessionExercises", "Sets")) {
             return JSONObject().put("values", JSONArray().put(schema.getJSONObject("tables").getJSONObject(name).getJSONArray("headers")))
@@ -145,6 +148,25 @@ class SheetsProbeTest {
     @Test fun `column reordering preserves header based lookup`() {
         val fake = FakeSheets().apply { reverseHeaders = true }
         assertTrue(SheetsProbe(fake, MemoryJournal()).run(workbook, false).passed)
+    }
+
+    @Test fun `loader returns independently identified profiles and exact fractional loads`() {
+        val fake = FakeSheets().apply { reverseHeaders = true; startingWeight = 1.25; active = false }
+        val rows = WorkbookContract.bundled().load(fake, workbook)
+        assertEquals(listOf("example_a", "example_b"), rows.map { it.personId })
+        assertEquals(1.25, rows.first().startingWeightKg)
+        assertEquals("Combined", rows.first().weightBasis)
+        assertEquals("Per side", rows.first().repetitionMode)
+        assertNull(rows.first().equipmentCount)
+        assertFalse(rows.first().active)
+        assertFalse(fake.calls.any { it.first == "POST" })
+    }
+
+    @Test fun `loader preserves within workout ordering from the one validated download`() {
+        val fake = FakeSheets().apply { secondPerson = "Example A" }
+        val rows = WorkbookContract.bundled().load(fake, workbook)
+        assertEquals(listOf(1, 2), rows.map { it.plannedOrder })
+        assertEquals(1, fake.calls.count { it.second.contains("WorkoutPlan") })
     }
 
     @Test fun `schema mismatch stops before any mutation`() {

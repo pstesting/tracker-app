@@ -1,138 +1,94 @@
 package uk.co.pstesting.tracker
 
-import android.accounts.Account
 import android.accounts.AccountManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.AuthorizationResult
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.AccountPicker
-import com.google.android.gms.common.api.Scope
-
-private const val SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets"
+import kotlinx.coroutines.launch
+import uk.co.pstesting.tracker.ui.ConnectionScreen
+import uk.co.pstesting.tracker.ui.SessionScreen
+import uk.co.pstesting.tracker.ui.WorkoutHomeScreen
 
 class MainActivity : ComponentActivity() {
-    private val model: ConnectionViewModel by viewModels()
+    private val connection: ConnectionViewModel by viewModels()
+    private val workouts: WorkoutViewModel by viewModels()
 
     private val chooseAccount = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val name = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
-        if (result.resultCode == RESULT_OK && !name.isNullOrBlank()) model.selectAccount(name)
-        else model.authorisationFailed("Account selection cancelled. You can choose an account when ready.")
+        if (result.resultCode == RESULT_OK && !name.isNullOrBlank()) connection.selectAccount(name)
+        else connection.authorisationFailed("Account selection cancelled. You can choose an account when ready.")
     }
-
     private val consent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        if (result.resultCode != RESULT_OK) {
-            model.authorisationFailed("Google access was not granted. No connection check was started.")
-        } else {
-            try { accept(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(result.data)) }
-            catch (_: Exception) { model.authorisationFailed("Google access could not be completed. Check the app's OAuth setup and try again.") }
-        }
-    }
-
-    private fun accept(result: AuthorizationResult) {
-        val token = result.accessToken
-        if (token.isNullOrBlank() || SHEETS_SCOPE !in result.grantedScopes) {
-            model.authorisationFailed("Spreadsheet access was not granted. Select the check again when ready.")
-        } else model.authorised(token)
-    }
-
-    private fun check(action: CheckAction) {
-        if (!model.prepare(action)) return
-        val request = AuthorizationRequest.builder()
-            .setAccount(Account(requireNotNull(model.accountName), "com.google"))
-            .setRequestedScopes(listOf(Scope(SHEETS_SCOPE)))
-            .build()
-        Identity.getAuthorizationClient(this).authorize(request)
-            .addOnSuccessListener { result ->
-                if (result.hasResolution()) {
-                    val intent = result.pendingIntent
-                    if (intent == null) model.authorisationFailed("Google consent could not be opened. Try again.")
-                    else try { consent.launch(IntentSenderRequest.Builder(intent.intentSender).build()) }
-                    catch (_: Exception) { model.authorisationFailed("Google consent could not be opened. Try again.") }
-                } else accept(result)
-            }
-            .addOnFailureListener { model.authorisationFailed("Google access failed. Check the package name, signing SHA-1, test users and Sheets API setup.") }
+        if (result.resultCode != RESULT_OK) connection.authorisationFailed("Google access was not granted. No operation was started.")
+        else try {
+            connection.receiveAccess(Identity.getAuthorizationClient(applicationContext).getAuthorizationResultFromIntent(result.data).access())
+        } catch (_: Exception) { connection.authorisationFailed("Google access could not be completed. Check the app's OAuth setup and try again.") }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            MaterialTheme {
-                var confirmWrite by remember { mutableStateOf(false) }
-                var confirmClear by remember { mutableStateOf(false) }
-                Scaffold { insets ->
-                    Surface(Modifier.fillMaxSize().padding(insets)) {
-                        Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text("Tracker App", style = MaterialTheme.typography.headlineLarge)
-                            Text("Google Sheets connection", style = MaterialTheme.typography.titleLarge)
-                            Text("ET-0 prototype · Workout logging follows in the next increments.")
-                            Text("Use the ET-0 test copy. Google will ask to view and edit spreadsheets your selected account can access.")
-                            OutlinedTextField(value = model.workbook, onValueChange = model::updateWorkbook,
-                                label = { Text("Test workbook link or ID") }, enabled = !model.busy, modifier = Modifier.fillMaxWidth())
-                            Text(model.accountName?.let { "Google account: $it" } ?: "No Google account selected")
-                            OutlinedButton(onClick = {
-                                try {
-                                    chooseAccount.launch(AccountPicker.newChooseAccountIntent(AccountPicker.AccountChooserOptions.Builder()
-                                        .setAllowableAccountsTypes(listOf("com.google"))
-                                        .setAlwaysShowAccountPicker(true).build()))
-                                } catch (_: Exception) { model.authorisationFailed("Google account selection is unavailable. Check Google Play services on this phone.") }
-                            }, enabled = !model.busy) { Text("Choose Google account") }
-                            Button(onClick = { check(CheckAction.READ) }, enabled = !model.busy && model.accountName != null) { Text("Check read access") }
-                            Button(onClick = { confirmWrite = true }, enabled = !model.busy && model.accountName != null && model.pending == null && !model.recoveryBlocked) {
-                                Text("Check temporary write and cleanup")
-                            }
-                            if (model.pending != null) {
-                                Text("An earlier temporary-tab check needs attention: ${model.pending?.title}")
-                                Text("Recovery uses the workbook from that check, even if the link above has changed.")
-                                OutlinedButton(onClick = { check(CheckAction.RECOVER) }, enabled = !model.busy && model.accountName != null) { Text("Recover temporary tab") }
-                            }
-                            if (model.canClearRecovery) {
-                                TextButton(onClick = { confirmClear = true }, enabled = !model.busy) { Text("I have inspected the workbook") }
-                            }
-                            if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                            Text(model.status)
-                            Text("Results stay on this phone. Google access tokens are used only for the current check.", style = MaterialTheme.typography.bodySmall)
-                        }
+        // Only the currently STARTED Activity owns the launcher. authorize() never captures it.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                connection.pendingResolution.collect { ticket ->
+                    if (ticket != null && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                        connection.launchResolution(ticket.id, consent)
                     }
                 }
-                if (confirmWrite) AlertDialog(onDismissRequest = { confirmWrite = false },
-                    title = { Text("Test this workbook?") },
-                    text = { Text("This creates one temporary tab, checks example left/right results, then deletes that tab. Workout history is not changed. Confirm that the link points to your test copy.") },
-                    confirmButton = { TextButton(onClick = { confirmWrite = false; check(CheckAction.WRITE) }) { Text("Run check") } },
-                    dismissButton = { TextButton(onClick = { confirmWrite = false }) { Text("Cancel") } })
-                if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
-                    title = { Text("Clear the recovery record?") },
-                    text = { Text("Only continue after checking that ${model.pending?.title} is absent from its test workbook. Clearing this record cannot cancel a write still in progress.") },
-                    confirmButton = { TextButton(onClick = { confirmClear = false; model.clearRecoveryAfterInspection() }) { Text("Clear record") } },
-                    dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } })
+            }
+        }
+        setContent {
+            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+                var connectionPage by rememberSaveable { mutableStateOf(false) }
+                val home by workouts.home.collectAsStateWithLifecycle()
+                val selectedId by workouts.selectedSessionId.collectAsStateWithLifecycle()
+                val session by workouts.selectedSession.collectAsStateWithLifecycle()
+                Scaffold { insets ->
+                    Column(Modifier.fillMaxSize().padding(insets)) {
+                        Row {
+                            TextButton(onClick = { connectionPage = false }) { Text("Workouts") }
+                            TextButton(onClick = { connectionPage = true }) { Text("Google connection") }
+                        }
+                        if (connectionPage) ConnectionScreen(connection, onChooseAccount = {
+                            try {
+                                chooseAccount.launch(AccountPicker.newChooseAccountIntent(AccountPicker.AccountChooserOptions.Builder()
+                                    .setAllowableAccountsTypes(listOf("com.google")).setAlwaysShowAccountPicker(true).build()))
+                            } catch (_: Exception) { connection.authorisationFailed("Google account selection is unavailable. Check Google Play services on this phone.") }
+                        }) else if (selectedId != null) {
+                            val notes = session?.session?.let { workouts.notesFor(it.sessionId, it.notes) }.orEmpty()
+                            SessionScreen(session, notes, workouts.busy, workouts.message,
+                                onNotesChanged = { value -> session?.session?.let { workouts.changeNotes(it.sessionId, value) } },
+                                onClose = { workouts.openSession(null) },
+                                onSave = workouts::saveAndClose, onFinish = workouts::finishSession)
+                        } else WorkoutHomeScreen(home, workouts.busy, workouts.message,
+                            onConnect = { connectionPage = true }, onSelectPerson = workouts::selectPerson,
+                            onStart = workouts::startSession, onOpenSession = workouts::openSession)
+                    }
+                }
             }
         }
     }
