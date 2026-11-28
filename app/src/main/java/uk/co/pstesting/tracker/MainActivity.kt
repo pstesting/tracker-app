@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.AccountPicker
 import kotlinx.coroutines.launch
+import uk.co.pstesting.tracker.ui.ExerciseScreen
 import uk.co.pstesting.tracker.ui.ConnectionScreen
 import uk.co.pstesting.tracker.ui.SessionScreen
 import uk.co.pstesting.tracker.ui.WorkoutHomeScreen
@@ -66,7 +67,9 @@ class MainActivity : ComponentActivity() {
                 var connectionPage by rememberSaveable { mutableStateOf(false) }
                 val home by workouts.home.collectAsStateWithLifecycle()
                 val selectedId by workouts.selectedSessionId.collectAsStateWithLifecycle()
-                val session by workouts.selectedSession.collectAsStateWithLifecycle()
+                val observedSession by workouts.selectedSession.collectAsStateWithLifecycle()
+                val session = observedSession?.takeIf { it.session.sessionId == selectedId }
+                val partners = session?.session?.trainingGroupId?.let { group -> home.sessions.filter { it.trainingGroupId == group } }.orEmpty()
                 Scaffold { insets ->
                     Column(Modifier.fillMaxSize().padding(insets)) {
                         Row {
@@ -80,13 +83,19 @@ class MainActivity : ComponentActivity() {
                             } catch (_: Exception) { connection.authorisationFailed("Google account selection is unavailable. Check Google Play services on this phone.") }
                         }) else if (selectedId != null) {
                             val notes = session?.session?.let { workouts.notesFor(it.sessionId, it.notes) }.orEmpty()
-                            SessionScreen(session, notes, workouts.busy, workouts.message,
+                            val exerciseId = workouts.selectedExerciseId
+                            if (session != null && exerciseId != null) ExerciseScreen(requireNotNull(session), exerciseId, workouts.busy, if (workouts.pendingSaves > 0) "Saving edits…" else workouts.message,
+                                partners, workouts::openSession, onBack = { workouts.openExercise(null) },
+                                draftFor = workouts::setDraft, onChange = workouts::changeSet, onSave = workouts::saveSet,
+                                onSkip = workouts::setSkipped, onNotes = workouts::saveExerciseNotes)
+                            else SessionScreen(session, notes, workouts.busy, workouts.message,
                                 onNotesChanged = { value -> session?.session?.let { workouts.changeNotes(it.sessionId, value) } },
                                 onClose = { workouts.openSession(null) },
-                                onSave = workouts::saveAndClose, onFinish = workouts::finishSession)
+                                onSave = workouts::saveAndClose, onFinish = workouts::finishSession,
+                                partners = partners, onSwitch = workouts::openSession, onExercise = workouts::openExercise)
                         } else WorkoutHomeScreen(home, workouts.busy, workouts.message,
                             onConnect = { connectionPage = true }, onSelectPerson = workouts::selectPerson,
-                            onStart = workouts::startSession, onOpenSession = workouts::openSession)
+                            onStart = workouts::startSession, onOpenSession = workouts::openSession, onTogether = workouts::startTogether)
                     }
                 }
             }

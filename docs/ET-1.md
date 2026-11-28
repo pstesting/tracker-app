@@ -1,5 +1,7 @@
 # ET-1: offline session foundation
 
+Accepted and merged by the user on 28 November 2026. Current gym-entry behaviour and upgrade checks are in [ET-2](ET-2.md).
+
 ## Delivered behaviour
 
 - Refresh the structured version 1.0 workout plan using the existing Google authorisation flow. The validated rows supply both participant profiles; no personal seed data is embedded in the APK or source.
@@ -54,7 +56,7 @@ CI runs the same checks on Linux and Windows. Repository tests use isolated disk
 7. For consent rotation, use an account that needs to grant access (or revoke the app's grant first). Start an online operation and rotate while authorisation is pending. Consent should open on the current activity. Rotate again with consent already open; there must be one consent flow and one resulting operation. Cancelling must leave offline workouts and sessions available.
 8. Try a refresh with an inaccessible workbook or no internet. Verify the previous cached plan and all local sessions remain available.
 
-Real-device checks for this slice remain pending. Automated tests use synthetic accounts/workouts and fake authorisation/Sheets responses; they do not authorise a real Google account.
+ET-1 was accepted by the user; per-device observations were not separately recorded. Automated tests use synthetic accounts/workouts and fake authorisation/Sheets responses; they do not authorise a real Google account.
 
 ## Next slices
 

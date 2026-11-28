@@ -1,6 +1,6 @@
 # ET-0 device acceptance
 
-Accepted by the user on 28 November 2026 after correcting access to the work-owned test workbook from the selected personal Google account. Individual per-device observations were not separately recorded. The table below is retained as the original checklist; new ET-1 acceptance steps are in [ET-1](ET-1.md).
+Accepted by the user on 28 November 2026 after correcting access to the work-owned test workbook from the selected personal Google account. Individual per-device observations were not separately recorded. The table below is retained as the original checklist; current ET-2 acceptance steps are in [ET-2](ET-2.md).
 
 Use the separately prepared ET-0 test copy. Do not put personal workbook IDs, account emails or workout results in this public repository's test reports/issues.
 
@@ -24,4 +24,4 @@ Use the separately prepared ET-0 test copy. Do not put personal workbook IDs, ac
 5. During a temporary write check, disable connectivity or force-stop the app. Reopen, choose the same authorised account and use Recover temporary tab. If the tab is not observed, inspect the recorded workbook/title before explicitly clearing the recovery record. A request whose response was lost may complete later.
 6. Record pass/fail notes privately. ET-0 has been accepted by the user; retain future per-device results privately.
 
-ET-1 now adds the local workout/session database. The new offline and rotation checks are documented separately and remain pending on actual phones for that build. Per-set capture and end-of-workout uploads follow in later slices.
+ET-1 was accepted and merged by the user on 28 November 2026. ET-2 adds local set capture, exercise selection/skips and one-phone Train together, with a versioned database migration. Its [phone acceptance checklist](ET-2.md#phone-acceptance) remains pending; session uploads follow in ET-4.

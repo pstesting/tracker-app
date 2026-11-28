@@ -1,5 +1,9 @@
 package uk.co.pstesting.tracker.data
 
+import androidx.room.ColumnInfo
+import androidx.room.Ignore
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Embedded
@@ -51,6 +55,7 @@ data class SessionEntity(
     val revision: Int = 1,
     val operationId: String,
     val syncState: String = LOCAL_ONLY,
+    val trainingGroupId: String? = null,
 ) {
     companion object {
         const val ACTIVE = "Active"
@@ -66,6 +71,8 @@ data class SessionExerciseEntity(
     val sessionId: String,
     val actualOrder: Int,
     val status: String = "Planned",
+    @ColumnInfo(defaultValue = "1") val revision: Int = 1,
+    @ColumnInfo(defaultValue = "''") val notes: String = "",
     @Embedded(prefix = "plan_") val plan: WorkoutAssignment,
 )
 
@@ -73,10 +80,36 @@ data class SessionExerciseEntity(
     parentColumns = ["sessionId"], childColumns = ["sessionId"], onDelete = ForeignKey.CASCADE)], indices = [Index(value = ["sessionId"], unique = true)])
 data class ActiveSessionEntity(@PrimaryKey val personId: String, val sessionId: String)
 
+@Entity(tableName = "set_results", foreignKeys = [ForeignKey(entity = SessionExerciseEntity::class,
+    parentColumns = ["sessionExerciseId"], childColumns = ["sessionExerciseId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("sessionExerciseId"), Index(value = ["sessionExerciseId", "setNumber", "side"], unique = true)])
+data class SetResultEntity(
+    @PrimaryKey val setId: String,
+    val sessionExerciseId: String,
+    val setNumber: Int,
+    val side: String,
+    val weightKg: Double?,
+    val reps: Int?,
+    val status: String,
+    val recordedAt: Long,
+    val revision: Int = 1,
+    val notes: String = "",
+    val setType: String = "Working",
+)
+
+data class ExerciseWithSets(
+    @Embedded val exercise: SessionExerciseEntity,
+    @Relation(parentColumn = "sessionExerciseId", entityColumn = "sessionExerciseId") val sets: List<SetResultEntity>,
+)
+
 data class SessionWithExercises(
     @Embedded val session: SessionEntity,
-    @Relation(parentColumn = "sessionId", entityColumn = "sessionId") val exercises: List<SessionExerciseEntity>,
-)
+    @Relation(entity = SessionExerciseEntity::class, parentColumn = "sessionId", entityColumn = "sessionId")
+    val exerciseResults: List<ExerciseWithSets>,
+) {
+    @get:Ignore val exercises get() = exerciseResults.map { it.exercise }
+    @get:Ignore val sets get() = exerciseResults.flatMap { it.sets }
+}
 
 @Entity(tableName = "local_settings")
 data class LocalSettingsEntity(@PrimaryKey val id: Int = 1, val writerDeviceId: String, val selectedPersonId: String? = null)
@@ -100,6 +133,13 @@ interface TrackerDao {
     @Transaction @Query("SELECT * FROM sessions WHERE sessionId=:id") suspend fun sessionDetails(id: String): SessionWithExercises?
     @Transaction @Query("SELECT * FROM sessions WHERE sessionId=:id") fun observeSession(id: String): Flow<SessionWithExercises?>
     @Query("SELECT * FROM active_sessions WHERE personId=:personId") suspend fun activeSession(personId: String): ActiveSessionEntity?
+    @Query("SELECT * FROM sessions WHERE trainingGroupId=:id ORDER BY startedAt, sessionId") suspend fun sessionsInGroup(id: String): List<SessionEntity>
+    @Query("SELECT * FROM session_exercises WHERE sessionExerciseId=:id") suspend fun exercise(id: String): SessionExerciseEntity?
+    @Query("SELECT * FROM session_exercises WHERE sessionId=:sessionId") suspend fun exercises(sessionId: String): List<SessionExerciseEntity>
+    @Upsert suspend fun updateExercise(exercise: SessionExerciseEntity)
+    @Query("SELECT * FROM set_results WHERE sessionExerciseId=:id ORDER BY setNumber, side") suspend fun sets(id: String): List<SetResultEntity>
+    @Query("SELECT * FROM set_results WHERE sessionExerciseId=:id AND setNumber=:number AND side=:side") suspend fun set(id: String, number: Int, side: String): SetResultEntity?
+    @Upsert suspend fun putSet(result: SetResultEntity)
     @Insert suspend fun insertSession(session: SessionEntity)
     @Insert suspend fun insertExercises(exercises: List<SessionExerciseEntity>)
     @Insert suspend fun insertActiveSession(active: ActiveSessionEntity)
@@ -108,5 +148,21 @@ interface TrackerDao {
 }
 
 @Database(entities = [PersonEntity::class, CatalogueEntity::class, CachedPlanEntity::class, SessionEntity::class,
-    SessionExerciseEntity::class, ActiveSessionEntity::class, LocalSettingsEntity::class], version = 1, exportSchema = true)
-abstract class TrackerDatabase : RoomDatabase() { abstract fun trackerDao(): TrackerDao }
+    SessionExerciseEntity::class, SetResultEntity::class, ActiveSessionEntity::class, LocalSettingsEntity::class], version = 2, exportSchema = true)
+abstract class TrackerDatabase : RoomDatabase() {
+    abstract fun trackerDao(): TrackerDao
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sessions ADD COLUMN trainingGroupId TEXT")
+                db.execSQL("ALTER TABLE session_exercises ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE session_exercises ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+                // ET-1 stored planned positions here; no sets were recorded in that version.
+                db.execSQL("UPDATE session_exercises SET actualOrder=0 WHERE status='Planned'")
+                db.execSQL("CREATE TABLE IF NOT EXISTS set_results (setId TEXT NOT NULL, sessionExerciseId TEXT NOT NULL, setNumber INTEGER NOT NULL, side TEXT NOT NULL, weightKg REAL, reps INTEGER, status TEXT NOT NULL, recordedAt INTEGER NOT NULL, revision INTEGER NOT NULL, notes TEXT NOT NULL, setType TEXT NOT NULL, PRIMARY KEY(setId), FOREIGN KEY(sessionExerciseId) REFERENCES session_exercises(sessionExerciseId) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_set_results_sessionExerciseId ON set_results (sessionExerciseId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_set_results_sessionExerciseId_setNumber_side ON set_results (sessionExerciseId, setNumber, side)")
+            }
+        }
+    }
+}
