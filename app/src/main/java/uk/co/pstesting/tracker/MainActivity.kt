@@ -92,7 +92,8 @@ class MainActivity : ComponentActivity() {
                                 onNotesChanged = { value -> session?.session?.let { workouts.changeNotes(it.sessionId, value) } },
                                 onClose = { workouts.openSession(null) },
                                 onSave = workouts::saveAndClose, onFinish = workouts::finishSession,
-                                partners = partners, onSwitch = workouts::openSession, onExercise = workouts::openExercise)
+                                partners = partners, onSwitch = workouts::openSession, onExercise = workouts::openExercise,
+                                onCancel = workouts::cancelSession, onDiscard = workouts::discardSession)
                         } else WorkoutHomeScreen(home, workouts.busy, workouts.message,
                             onConnect = { connectionPage = true }, onSelectPerson = workouts::selectPerson,
                             onStart = workouts::startSession, onOpenSession = workouts::openSession, onTogether = workouts::startTogether)

@@ -2,11 +2,11 @@
 
 Android workout tracker for two participants, with offline session recording and Google Sheets as the shared review record.
 
-## Current slice: ET-3 progression
+## Current slice: ET-3a cancel and discard
 
-ET-0 through ET-2 are accepted and merged. ET-3 adds frozen previous-performance suggestions, the 3 × 12 rule (including both sides), fractional/manual weight controls and configurable future increases. Actual set results remain independent of suggestions, with upgrade migrations preserving earlier sessions. See [ET-3 build and acceptance checks](docs/ET-3.md).
+ET-0 through ET-3 are accepted and merged. ET-3a lets you cancel an active workout while keeping its saved results for review, or permanently discard a local session without editing Sheets. Actions are confirmed per participant, handle pending edits and preserve the other participant's workout. See [ET-3a build and acceptance checks](docs/ET-3a.md).
 
-[The roadmap](docs/ROADMAP.md) reserves cancel/discard in ET-3a and a separate UI phase. Sheets uploads, reconciliation and cross-phone history remain ET-4. ET-3 uses each phone's local completed history, including results awaiting upload.
+Cancelled/deleted sessions do not drive new progression suggestions. Existing suggestions remain frozen. Room upgrades preserve earlier data. [The roadmap](docs/ROADMAP.md) retains ET-4 synchronisation and the separate UI phase.
 
 ## Google connection
 
@@ -51,6 +51,6 @@ No workbook URLs, personal workout data, access tokens or signing keys are inclu
 
 ## Verification
 
-Linux and Windows CI run the core JVM tests, Room/migration, Compose entry, ViewModel save-ordering and authorisation regression tests under Robolectric, Android lint and debug assembly. Robolectric tests target API 28 and run on JDK 17. The first test run downloads its Android runtime. ET-3 phone acceptance remains a manual check; a fake authorisation result cannot prove actual Google consent.
+Linux and Windows CI run the core JVM tests, Room/migration, Compose entry, ViewModel save-ordering and authorisation regression tests under Robolectric, Android lint and debug assembly. Robolectric tests target API 28 and run on JDK 17. The first test run downloads its Android runtime. ET-3a phone acceptance remains a manual check; a fake authorisation result cannot prove actual Google consent.
 
 See [device checklist](docs/DEVICE_CHECKLIST.md) for remaining acceptance checks.

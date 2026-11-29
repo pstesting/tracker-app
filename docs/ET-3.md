@@ -1,5 +1,7 @@
 # ET-3: previous performance and weight progression
 
+Accepted and merged by the user on 29 November 2026. Current cancellation/discard behaviour and upgrade checks are in [ET-3a](ET-3a.md).
+
 ## Delivered behaviour
 
 Starting a new session now saves one suggestion for each exercise, alongside its frozen workout plan. Reopening, rotating, saving sets, refreshing Sheets or changing the future increase does not recalculate that suggestion. Existing ET-1/ET-2 sessions keep their original starting load during upgrade. Suggestions create no actual set results and never prefill repetitions.
@@ -60,8 +62,8 @@ Use the test workbook and keep personal evidence private.
 8. Train together with different histories/loads/increases. Switch participants and check their suggestions and actual results stay separate. A bodyweight/manual exercise must not receive an automatic increase.
 9. No session results are uploaded by this slice. A different workbook or fresh second phone should fall back to its matching local history or plan, rather than borrowing unrelated results.
 
-Real-device ET-3 acceptance remains pending. Automated checks cover the rule and its exclusions, decimal controls, history scoping, frozen/restarted suggestions, actual-load overrides, preference reset/rollback, preserved legacy data and Compose interactions.
+ET-3 tests were reported passed by the user; individual per-device observations were not separately recorded. Automated checks cover the rule and its exclusions, decimal controls, history scoping, frozen/restarted suggestions, actual-load overrides, preference reset/rollback, preserved legacy data and Compose interactions.
 
 ## Follow-on work
 
-[Roadmap](ROADMAP.md) records cancel/discard as ET-3a, followed by ET-4 synchronisation. The dedicated UI phase is reserved separately; no wider redesign is included here.
+[ET-3a](ET-3a.md) delivers cancel/discard; [the roadmap](ROADMAP.md) retains ET-4 synchronisation. The dedicated UI phase is reserved separately; no wider redesign is included here.

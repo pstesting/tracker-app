@@ -7,6 +7,9 @@ import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -116,4 +119,95 @@ class WorkoutEntryViewModelTest {
         assertEquals(0, details.sets.single().reps)
         assertEquals(DRAFT, details.sets.single().status)
     }
+    @Test fun `cancel waits for queued valid edits drops invalid text and fences late callbacks`(): Unit = runBlocking {
+        val id = repository.sessionDetails(ids[0])!!.exercises.single().sessionExerciseId
+        model.openSession(ids[0]); model.openExercise(id)
+        model.changeSet(id, 1, LEFT, SetDraft("10.25", "1", "Saved"), false)
+        model.changeSet(id, 1, LEFT, SetDraft("10.25", "12", "Saved"), false)
+        model.changeSet(id, 1, LEFT, SetDraft("10.25", "invalid", "Unsaved"), false)
+        model.changeNotes(ids[0], "Session note")
+        model.cancelSession(ids[0], "Session note")
+        model.changeSet(id, 1, LEFT, SetDraft("99", "99", "Late callback"), false)
+        awaitWrites()
+        val cancelled = repository.sessionDetails(ids[0])!!
+        assertEquals(SessionEntity.CANCELLED, cancelled.session.status)
+        assertEquals("Session note", cancelled.session.notes)
+        assertEquals(12, cancelled.sets.single().reps)
+        assertEquals("Saved", cancelled.sets.single().notes)
+        assertNull(model.selectedSessionId.value)
+        assertNull(savedState.get<String>("notes:${ids[0]}"))
+        model.changeSet(id, 1, LEFT, SetDraft("88", "88", "After cancellation"), false)
+        model.changeNotes(ids[0], "Late notes"); awaitWrites()
+        assertEquals(cancelled, repository.sessionDetails(ids[0]))
+        assertEquals(SetDraft("10.25", "12", "Saved"), model.setDraft(id, 1, LEFT, cancelled.sets.single(), 99.0))
+        assertNull(savedState.get<String>("notes:${ids[0]}"))
+    }
+    @Test fun `discard drains pending writes and prevents stale form callbacks recreating data`(): Unit = runBlocking {
+        val id = repository.sessionDetails(ids[0])!!.exercises.single().sessionExerciseId
+        model.openSession(ids[0]); model.openExercise(id)
+        model.changeSet(id, 1, LEFT, SetDraft("10", "8", "Queued"), false)
+        model.discardSession(ids[0])
+        model.changeSet(id, 1, LEFT, SetDraft("99", "99", "Late"), false)
+        awaitWrites()
+        assertNull(repository.sessionDetails(ids[0])); assertTrue(database.trackerDao().sets(id).isEmpty())
+        assertNull(model.selectedSessionId.value)
+        assertEquals(SetDraft("99", "", ""), model.setDraft(id, 1, LEFT, null, 99.0))
+        model.openSession(ids[0]); assertNull(model.selectedSessionId.value)
+        assertTrue(model.message.contains("discarded"))
+    }
+    @Test fun `discarding one participant preserves the selected partner and their form drafts`(): Unit = runBlocking {
+        val b = repository.sessionDetails(ids[1])!!.exercises.single().sessionExerciseId
+        model.openSession(ids[1]); model.openExercise(b)
+        model.changeSet(b, 1, LEFT, SetDraft("5.25", "8", "Partner"), false)
+        model.changeNotes(ids[1], "Partner draft"); awaitWrites()
+        val before = repository.sessionDetails(ids[1])!!
+        model.discardSession(ids[0]); awaitWrites()
+        assertEquals(ids[1], model.selectedSessionId.value); assertEquals(b, model.selectedExerciseId)
+        assertEquals(before, repository.sessionDetails(ids[1]))
+        assertEquals("Partner draft", model.notesFor(ids[1], ""))
+        assertEquals(SetDraft("5.25", "8", "Partner"), model.setDraft(b, 1, LEFT, before.sets.single(), 0.0))
+    }
+    @Test fun `failed cancel keeps selected session and draft notes for retry`(): Unit = runBlocking {
+        model.openSession(ids[0]); model.changeNotes(ids[0], "Keep this draft")
+        database.openHelper.writableDatabase.execSQL("CREATE TRIGGER fail_cancel BEFORE DELETE ON active_sessions BEGIN SELECT RAISE(ABORT, 'storage failure'); END")
+        model.cancelSession(ids[0], "Keep this draft"); awaitWrites()
+        assertEquals(ids[0], model.selectedSessionId.value)
+        assertEquals(SessionEntity.ACTIVE, repository.sessionDetails(ids[0])!!.session.status)
+        assertEquals("Keep this draft", model.notesFor(ids[0], ""))
+        database.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_cancel")
+        model.cancelSession(ids[0], "Keep this draft"); awaitWrites()
+        assertEquals(SessionEntity.CANCELLED, repository.sessionDetails(ids[0])!!.session.status)
+    }
+    @Test fun `failed discard keeps set form state until a successful retry`(): Unit = runBlocking {
+        val id = repository.sessionDetails(ids[0])!!.exercises.single().sessionExerciseId
+        model.openSession(ids[0]); model.openExercise(id)
+        model.changeSet(id, 1, LEFT, SetDraft("16.00", "8", "Keep form"), false); awaitWrites()
+        database.openHelper.writableDatabase.execSQL("CREATE TRIGGER fail_discard BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'storage failure'); END")
+        model.discardSession(ids[0]); awaitWrites()
+        assertEquals(ids[0], model.selectedSessionId.value)
+        assertEquals(SetDraft("16.00", "8", "Keep form"), model.setDraft(id, 1, LEFT, database.trackerDao().sets(id).single(), 0.0))
+        database.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_discard")
+        model.discardSession(ids[0]); awaitWrites()
+        assertNull(repository.sessionDetails(ids[0]))
+        assertEquals(SetDraft("99", "", ""), model.setDraft(id, 1, LEFT, null, 99.0))
+    }
+    @Test fun `restoring a discarded session returns home instead of leaving a loading screen`(): Unit = runBlocking {
+        val old = SavedStateHandle(mapOf("sessionId" to "discarded_session", "exerciseId" to "old_exercise",
+            "exercise:discarded_session" to "old_exercise", "notes:discarded_session" to "Stale draft"))
+        val restored = WorkoutViewModel(ApplicationProvider.getApplicationContext(), old, repository)
+        store.put("restored", restored)
+        val subscription = CoroutineScope(Dispatchers.Unconfined).launch { restored.selectedSession.collect { } }
+        try {
+            val deadline = System.nanoTime() + 10_000_000_000
+            while (restored.selectedSessionId.value != null) {
+                shadowOf(Looper.getMainLooper()).idle()
+                check(System.nanoTime() < deadline) { "Missing session was not closed" }
+                Thread.sleep(5)
+            }
+            assertNull(old.get<String>("sessionId")); assertNull(restored.selectedExerciseId)
+            assertNull(old.get<String>("notes:discarded_session"))
+            assertTrue(restored.message.contains("no longer"))
+        } finally { subscription.cancel() }
+    }
+
 }

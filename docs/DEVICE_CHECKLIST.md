@@ -1,6 +1,6 @@
 # ET-0 device acceptance
 
-Accepted by the user on 28 November 2026 after correcting access to the work-owned test workbook from the selected personal Google account. Individual per-device observations were not separately recorded. The table below is retained as the original checklist; current ET-3 acceptance steps are in [ET-3](ET-3.md).
+Accepted by the user on 28 November 2026 after correcting access to the work-owned test workbook from the selected personal Google account. Individual per-device observations were not separately recorded. The table below is retained as the original checklist; current ET-3a acceptance steps are in [ET-3a](ET-3a.md).
 
 Use the separately prepared ET-0 test copy. Do not put personal workbook IDs, account emails or workout results in this public repository's test reports/issues.
 
@@ -24,4 +24,4 @@ Use the separately prepared ET-0 test copy. Do not put personal workbook IDs, ac
 5. During a temporary write check, disable connectivity or force-stop the app. Reopen, choose the same authorised account and use Recover temporary tab. If the tab is not observed, inspect the recorded workbook/title before explicitly clearing the recovery record. A request whose response was lost may complete later.
 6. Record pass/fail notes privately. ET-0 has been accepted by the user; retain future per-device results privately.
 
-ET-1 was accepted and merged by the user on 28 November 2026. ET-2 adds local set capture, exercise selection/skips and one-phone Train together, with a versioned database migration. ET-2 was accepted and merged by the user. Current [ET-3 phone acceptance](ET-3.md#phone-acceptance) remains pending; cancel/discard and the separate UI phase are tracked in the [roadmap](ROADMAP.md). Session uploads follow in ET-4.
+ET-1 was accepted and merged by the user on 28 November 2026. ET-2 adds local set capture, exercise selection/skips and one-phone Train together, with a versioned database migration. ET-2 was accepted and merged by the user. ET-3 tests passed and were merged on 29 November 2026. Current [ET-3a phone acceptance](ET-3a.md#phone-acceptance) remains pending. Synchronisation and the separate UI phase are tracked in the [roadmap](ROADMAP.md). Session uploads follow in ET-4.

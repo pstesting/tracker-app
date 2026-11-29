@@ -36,7 +36,7 @@ class ProgressionRepositoryTest {
     private val plan = examplePlan().copy(repetitionMode = TOGETHER)
     private fun open() {
         database = Room.databaseBuilder(ApplicationProvider.getApplicationContext<Context>(), TrackerDatabase::class.java, File(directory.root, "progress.db").absolutePath)
-            .addMigrations(TrackerDatabase.MIGRATION_1_2, TrackerDatabase.MIGRATION_2_3).allowMainThreadQueries().build()
+            .addMigrations(TrackerDatabase.MIGRATION_1_2, TrackerDatabase.MIGRATION_2_3, TrackerDatabase.MIGRATION_3_4).allowMainThreadQueries().build()
         repository = WorkoutRepository(database, clock)
     }
     @Before fun setup() = open()

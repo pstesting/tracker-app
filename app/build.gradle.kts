@@ -11,8 +11,8 @@ android {
         applicationId = "uk.co.pstesting.tracker"
         minSdk = 28
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.3.0-et3"
+        versionCode = 5
+        versionName = "0.3.1-et3a"
     }
     sourceSets.getByName("test").resources.srcDir("$projectDir/schemas")
     buildFeatures { compose = true }
