@@ -157,7 +157,7 @@ fun SessionScreen(details: SessionWithExercises?, notes: String, busy: Boolean, 
                     Text("${plan.plannedOrder}. ${plan.exerciseName}", style = MaterialTheme.typography.titleMedium)
                     if (plan.pair.isNotBlank()) Text("Pair ${plan.pair}")
                     Text("${plan.workingSets} sets × ${plan.targetReps} reps" + if (plan.repetitionMode == "Per side") " per side" else "")
-                    Text("Starting load: ${load(plan)}")
+                    Text("Suggested load: ${load(plan.copy(startingWeightKg = exercise.suggestedWeightKg ?: plan.startingWeightKg))}")
                     if (plan.notes.isNotBlank()) Text(plan.notes, style = MaterialTheme.typography.bodySmall)
                     Text(exercise.status + if (exercise.actualOrder > 0) " · Recorded order ${exercise.actualOrder}" else "")
                     val saved = details.sets.count { it.sessionExerciseId == exercise.sessionExerciseId && it.status == COMPLETED }

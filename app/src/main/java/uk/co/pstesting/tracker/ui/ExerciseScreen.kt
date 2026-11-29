@@ -2,6 +2,8 @@ package uk.co.pstesting.tracker.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,7 +24,7 @@ fun ExerciseScreen(details: SessionWithExercises, exerciseId: String, busy: Bool
     draftFor: (String, Int, String, SetResultEntity?, Double) -> SetDraft,
     onChange: (String, Int, String, SetDraft, Boolean) -> Unit,
     onSave: (String, Int, String, SetDraft, Boolean) -> Unit,
-    onSkip: (String, Boolean) -> Unit, onNotes: (String, String) -> Unit) {
+    onSkip: (String, Boolean) -> Unit, onNotes: (String, String) -> Unit, onIncrease: (String, String) -> Unit, onResetIncrease: (String) -> Unit) {
     val exercise = details.exercises.find { it.sessionExerciseId == exerciseId }
     if (exercise == null) { TextButton(onClick = onBack) { Text("Back to exercises") }; return }
     val session = details.session
@@ -54,14 +56,17 @@ fun ExerciseScreen(details: SessionWithExercises, exerciseId: String, busy: Bool
                 Text(exercise.status + if (exercise.actualOrder > 0) " · Recorded order ${exercise.actualOrder}" else "")
                 if (editable) Text("Valid edits save as unfinished. Tap Save set to confirm a completed set. Clear a field to keep it blank; zero is an explicit result.", style = MaterialTheme.typography.bodySmall)
             }
+            item { SuggestionCard(exercise) }
+            if (active) item { ProgressionSettings(exercise, busy, onIncrease, onResetIncrease) }
             items((1..plan.workingSets).toList(), key = { it }) { number ->
                 Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Set $number", style = MaterialTheme.typography.titleLarge)
                     plan.sides().forEach { side ->
                         val result = results.find { it.setNumber == number && it.side == side }
                         if (editable) {
-                            val draft = draftFor(exerciseId, number, side, result, plan.startingWeightKg)
-                            SetEntryRow(number, side, draft, result?.status, busy, bodyweight = plan.weightBasis == "Bodyweight",
+                            val draft = draftFor(exerciseId, number, side, result, exercise.suggestedWeightKg ?: plan.startingWeightKg)
+                            SetEntryRow(number, side, draft, result?.status, busy, bodyweight = plan.weightBasis == "Bodyweight", suggestedWeight = exercise.suggestedWeightKg ?: plan.startingWeightKg,
+                                increaseKg = exercise.nextIncreaseKg ?: plan.defaultIncreaseKg,
                                 onChange = { onChange(exerciseId, number, side, it, plan.weightBasis == "Bodyweight") },
                                 onSave = { onSave(exerciseId, number, side, draft, plan.weightBasis == "Bodyweight") })
                         } else {
@@ -90,7 +95,7 @@ fun ExerciseScreen(details: SessionWithExercises, exerciseId: String, busy: Bool
 }
 
 @Composable
-internal fun SetEntryRow(number: Int, side: String, draft: SetDraft, status: String?, busy: Boolean, bodyweight: Boolean = false,
+internal fun SetEntryRow(number: Int, side: String, draft: SetDraft, status: String?, busy: Boolean, bodyweight: Boolean = false, suggestedWeight: Double? = null, increaseKg: Double = 1.0,
     onChange: (SetDraft) -> Unit, onSave: () -> Unit) {
     val error = try { parseSetInput(draft.weight, draft.reps, draft.notes, false, bodyweight); null }
         catch (invalid: IllegalArgumentException) { invalid.message }
@@ -103,11 +108,50 @@ internal fun SetEntryRow(number: Int, side: String, draft: SetDraft, status: Str
             OutlinedTextField(value = draft.reps, onValueChange = { onChange(draft.copy(reps = it)) }, enabled = !busy,
                 singleLine = true, label = { Text("Reps · $side · $number") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
         }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val deltas = (listOf(-1.0, 1.0, 2.0, 5.0) + if (increaseKg > 0 && increaseKg !in listOf(1.0, 2.0, 5.0)) listOf(increaseKg) else emptyList()).distinct()
+            deltas.forEach { delta ->
+                val adjusted = try { adjustWeight(draft.weight, delta) } catch (_: IllegalArgumentException) { null }
+                OutlinedButton(enabled = !busy && !bodyweight && adjusted != null, onClick = { onChange(draft.copy(weight = requireNotNull(adjusted))) }) {
+                    Text("${if (delta > 0) "+" else ""}${kgText(delta)} kg")
+                }
+            }
+        }
+        if (suggestedWeight != null) TextButton(onClick = { onChange(draft.copy(weight = kgText(suggestedWeight))) }, enabled = !busy) { Text("Use suggestion") }
         OutlinedTextField(value = draft.notes, onValueChange = { onChange(draft.copy(notes = it)) }, enabled = !busy,
             label = { Text("Set notes · $side · $number") }, modifier = Modifier.fillMaxWidth())
         Text(status ?: "Not recorded", style = MaterialTheme.typography.bodySmall)
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         else if (!canConfirm) Text("Enter both weight and reps to confirm. Blank fields remain unfinished.", style = MaterialTheme.typography.bodySmall)
         Button(onClick = onSave, enabled = !busy && canConfirm) { Text("Save set $number · $side") }
+    }
+}
+
+@Composable
+internal fun SuggestionCard(exercise: SessionExerciseEntity) {
+    var showPrevious by rememberSaveable(exercise.sessionExerciseId) { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Suggested load: ${load(exercise.plan.copy(startingWeightKg = exercise.suggestedWeightKg ?: exercise.plan.startingWeightKg))}", style = MaterialTheme.typography.titleMedium)
+        Text(exercise.suggestionReason.ifBlank { "Using the saved starting load for this session." })
+        exercise.suggestionSourceStartedAt?.let { Text("Previous session: ${stamp(it)}", style = MaterialTheme.typography.bodySmall) }
+        if (exercise.previousResults.isNotBlank()) {
+            TextButton(onClick = { showPrevious = !showPrevious }) { Text(if (showPrevious) "Hide previous results" else "Show previous results") }
+            if (showPrevious) Text(exercise.previousResults)
+        }
+    } }
+}
+
+@Composable
+internal fun ProgressionSettings(exercise: SessionExerciseEntity, busy: Boolean, onIncrease: (String, String) -> Unit, onResetIncrease: (String) -> Unit) {
+    if (exercise.plan.progression != "3 x 12" || exercise.plan.weightBasis == "Bodyweight") return
+    var increase by rememberSaveable(exercise.sessionExerciseId, exercise.nextIncreaseKg) { mutableStateOf(kgText(exercise.nextIncreaseKg ?: exercise.plan.defaultIncreaseKg)) }
+    val error = try { parseIncrease(increase); null } catch (invalid: IllegalArgumentException) { invalid.message }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(value = increase, onValueChange = { increase = it }, enabled = !busy, singleLine = true,
+            label = { Text("Future increase (kg)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+        Text("Applies after 3 × 12 in future sessions on this phone. This session's suggestion stays fixed.", style = MaterialTheme.typography.bodySmall)
+        if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = { onIncrease(exercise.sessionExerciseId, increase) }, enabled = !busy && error == null) { Text("Save future increase") }
+        TextButton(onClick = { increase = kgText(exercise.plan.defaultIncreaseKg); onResetIncrease(exercise.sessionExerciseId) }, enabled = !busy) { Text("Use plan default increase") }
     }
 }

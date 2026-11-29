@@ -1,5 +1,7 @@
 # ET-2: gym entry and training together
 
+Accepted and merged on 28 November 2026. Current progression behaviour and upgrade checks are in [ET-3](ET-3.md).
+
 ## What is included
 
 - Open any exercise in a session, independently of its planned position or pairing. Planned order stays frozen. Recorded order is assigned when the first set is explicitly confirmed, so opening a screen or editing an unfinished set does not count as performing the exercise.
@@ -49,4 +51,4 @@ Use the test workbook and keep personal results outside this public repository. 
 9. With one participant already in a different active workout, try starting a conflicting pair. Confirm the error and that no new first-participant session was left behind.
 10. Restore connectivity and refresh changed plan definitions. Existing session snapshots and recorded results must stay intact. No real session/set rows should have been uploaded to Sheets by ET-2.
 
-Automated checks cover parsing, persistence, duplicate saves, side completeness, transaction rollback, actual order, pairing, queued saves, restored form state, Compose input/switch actions and the real version-1-to-2 schema migration. Linux and Windows CI run tests, lint and APK assembly. Real-device acceptance of this slice remains pending.
+Automated checks cover parsing, persistence, duplicate saves, side completeness, transaction rollback, actual order, pairing, queued saves, restored form state, Compose input/switch actions and the real version-1-to-2 schema migration. Linux and Windows CI run tests, lint and APK assembly. ET-2 was accepted by the user; individual per-device observations were not separately recorded.

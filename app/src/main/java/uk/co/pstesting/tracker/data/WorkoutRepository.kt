@@ -76,7 +76,18 @@ class WorkoutRepository(
             sessionDate = started.atZone(zone).toLocalDate().toString(), timeZone = zone.id,
             writerDeviceId = settingsInTransaction().writerDeviceId, operationId = newId())
         dao.insertSession(session)
-        dao.insertExercises(plans.map { plan -> SessionExerciseEntity(newId(), session.sessionId, 0, plan = plan) })
+        dao.insertExercises(plans.map { plan ->
+            val increase = dao.progressionPreference(session.workbookId, personId, plan.exerciseId, plan.loadConvention())?.increaseKg ?: plan.defaultIncreaseKg
+            val history = dao.history(session.workbookId, personId, plan.exerciseId).map { row ->
+                PreviousPerformance(row.session.sessionId, row.session.startedAt,
+                    row.session.status == SessionEntity.COMPLETED && row.session.completedAt != null,
+                    row.exercise.status, row.exercise.plan, row.sets.map { RecordedSet(it.setNumber, it.side, it.weightKg, it.reps, it.status, it.setType) }, row.session.completedAt, row.exercise.actualOrder)
+            }
+            val suggestion = suggestWeight(plan, history, increase)
+            SessionExerciseEntity(newId(), session.sessionId, 0, suggestedWeightKg = suggestion.weightKg,
+                suggestionSourceSessionId = suggestion.sourceSessionId, suggestionSourceStartedAt = suggestion.sourceStartedAt,
+                suggestionReason = suggestion.reason, previousResults = suggestion.previousResults, suggestionIncreaseKg = suggestion.appliedIncreaseKg, nextIncreaseKg = increase, plan = plan)
+        })
         dao.insertActiveSession(ActiveSessionEntity(personId, session.sessionId))
         dao.putSettings(settingsInTransaction().copy(selectedPersonId = personId))
         return session.sessionId
@@ -128,6 +139,31 @@ class WorkoutRepository(
         val (exercise, session) = editableExercise(exerciseId)
         if (exercise.notes != notes) {
             dao.updateExercise(exercise.copy(notes = notes, revision = exercise.revision + 1))
+            dao.updateSession(session.copy(revision = session.revision + 1))
+        }
+    }
+
+    /** This changes future-session policy, never the frozen suggestion or existing set loads. */
+    suspend fun setNextIncrease(exerciseId: String, increaseKg: Double) = database.withTransaction {
+        val (exercise, session) = editableExercise(exerciseId)
+        require(increaseKg.isFinite() && increaseKg > 0) { "The next increase must be a finite value greater than zero kg." }
+        if (exercise.plan.progression != "3 x 12" || exercise.plan.weightBasis == "Bodyweight") throw WorkoutFailure("This exercise uses manual progression.")
+        dao.putProgressionPreference(ProgressionPreference(session.workbookId, session.personId, exercise.plan.exerciseId, exercise.plan.loadConvention(), increaseKg))
+        if (exercise.nextIncreaseKg != increaseKg) {
+            dao.updateExercise(exercise.copy(nextIncreaseKg = increaseKg, revision = exercise.revision + 1))
+            dao.updateSession(session.copy(revision = session.revision + 1))
+        }
+    }
+
+    suspend fun resetNextIncrease(exerciseId: String) = database.withTransaction {
+        val (exercise, session) = editableExercise(exerciseId)
+        if (exercise.plan.progression != "3 x 12" || exercise.plan.weightBasis == "Bodyweight") throw WorkoutFailure("This exercise uses manual progression.")
+        dao.clearProgressionPreference(session.workbookId, session.personId, exercise.plan.exerciseId, exercise.plan.loadConvention())
+        val currentPlan = dao.catalogue()?.takeIf { it.catalogue.workbookId == session.workbookId }?.plans
+            ?.map { it.plan }?.find { it.planId == exercise.plan.planId && it.loadConvention() == exercise.plan.loadConvention() }
+        val increase = currentPlan?.defaultIncreaseKg ?: exercise.plan.defaultIncreaseKg
+        if (exercise.nextIncreaseKg != increase) {
+            dao.updateExercise(exercise.copy(nextIncreaseKg = increase, revision = exercise.revision + 1))
             dao.updateSession(session.copy(revision = session.revision + 1))
         }
     }

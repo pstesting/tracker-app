@@ -2,11 +2,11 @@
 
 Android workout tracker for two participants, with offline session recording and Google Sheets as the shared review record.
 
-## Current slice: ET-2 gym entry
+## Current slice: ET-3 progression
 
-ET-0 and ET-1 have been accepted and merged. ET-2 adds exercise selection in any order, immediately saved unfinished entries, confirmed working sets, independent left/right results, skips and one-phone Train together. The tested Room migration preserves ET-1 sessions and cache. See [ET-2 build and acceptance checks](docs/ET-2.md).
+ET-0 through ET-2 are accepted and merged. ET-3 adds frozen previous-performance suggestions, the 3 × 12 rule (including both sides), fractional/manual weight controls and configurable future increases. Actual set results remain independent of suggestions, with upgrade migrations preserving earlier sessions. See [ET-3 build and acceptance checks](docs/ET-3.md).
 
-Previous-performance suggestions and progression follow in ET-3; session uploads and cross-phone history follow in ET-4. ET-2 records genuine sets locally, including partial results, and keeps finished sessions read-only.
+[The roadmap](docs/ROADMAP.md) reserves cancel/discard in ET-3a and a separate UI phase. Sheets uploads, reconciliation and cross-phone history remain ET-4. ET-3 uses each phone's local completed history, including results awaiting upload.
 
 ## Google connection
 
@@ -41,7 +41,7 @@ Paste the ET-0 **test** workbook link into the app; workbook IDs and account det
 | Path | Purpose |
 | --- | --- |
 | `app/` | Compose workout/connection screens, Room storage, retained consent flow and private recovery storage |
-| `workout-core/` | Workout definitions, set-entry validation and resolution handoff state |
+| `workout-core/` | Workout definitions, progression/decimal controls, set-entry validation and resolution handoff state |
 | `sheets-core/` | JVM-testable workbook validation and temporary-tab probe |
 | `contract/sheets-schema.json` | Shared headers, field mappings and enum definitions; no personal records |
 | `docs/ET-0.md` | Confirmed requirements, increment boundaries and verification status |
@@ -51,6 +51,6 @@ No workbook URLs, personal workout data, access tokens or signing keys are inclu
 
 ## Verification
 
-Linux and Windows CI run the core JVM tests, Room/migration, Compose entry, ViewModel save-ordering and authorisation regression tests under Robolectric, Android lint and debug assembly. Robolectric tests target API 28 and run on JDK 17. The first test run downloads its Android runtime. ET-2 phone acceptance remains a manual check; a fake authorisation result cannot prove actual Google consent.
+Linux and Windows CI run the core JVM tests, Room/migration, Compose entry, ViewModel save-ordering and authorisation regression tests under Robolectric, Android lint and debug assembly. Robolectric tests target API 28 and run on JDK 17. The first test run downloads its Android runtime. ET-3 phone acceptance remains a manual check; a fake authorisation result cannot prove actual Google consent.
 
 See [device checklist](docs/DEVICE_CHECKLIST.md) for remaining acceptance checks.

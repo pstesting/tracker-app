@@ -27,7 +27,7 @@ class SetRecordingTest {
     private val path get() = File(directory.root, "sets.db").absolutePath
     private fun open() {
         database = Room.databaseBuilder(ApplicationProvider.getApplicationContext<Context>(), TrackerDatabase::class.java, path)
-            .addMigrations(TrackerDatabase.MIGRATION_1_2).allowMainThreadQueries().build()
+            .addMigrations(TrackerDatabase.MIGRATION_1_2, TrackerDatabase.MIGRATION_2_3).allowMainThreadQueries().build()
         repository = WorkoutRepository(database)
     }
     @Before fun setup() = open()

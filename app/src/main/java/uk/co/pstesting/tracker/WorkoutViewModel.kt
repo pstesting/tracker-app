@@ -88,6 +88,14 @@ class WorkoutViewModel internal constructor(app: Application, private val savedS
             setDrafts.remove(key)
         }
     }
+    fun setNextIncrease(id: String, value: String) = perform {
+        repository.setNextIncrease(id, parseIncrease(value))
+        message = "Next increase saved for future sessions on this phone. This session's suggestion is unchanged."
+    }
+    fun resetNextIncrease(id: String) = perform {
+        repository.resetNextIncrease(id)
+        message = "Future sessions will use the workout plan's default increase. This session's suggestion is unchanged."
+    }
     fun saveExerciseNotes(id: String, notes: String) = perform { repository.saveExerciseNotes(id, notes); message = "Exercise notes saved." }
     private suspend fun flushDrafts(sessionId: String) {
         val details = repository.sessionDetails(sessionId) ?: return

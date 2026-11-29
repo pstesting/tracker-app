@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
                             if (session != null && exerciseId != null) ExerciseScreen(requireNotNull(session), exerciseId, workouts.busy, if (workouts.pendingSaves > 0) "Saving edits…" else workouts.message,
                                 partners, workouts::openSession, onBack = { workouts.openExercise(null) },
                                 draftFor = workouts::setDraft, onChange = workouts::changeSet, onSave = workouts::saveSet,
-                                onSkip = workouts::setSkipped, onNotes = workouts::saveExerciseNotes)
+                                onSkip = workouts::setSkipped, onNotes = workouts::saveExerciseNotes, onIncrease = workouts::setNextIncrease, onResetIncrease = workouts::resetNextIncrease)
                             else SessionScreen(session, notes, workouts.busy, workouts.message,
                                 onNotesChanged = { value -> session?.session?.let { workouts.changeNotes(it.sessionId, value) } },
                                 onClose = { workouts.openSession(null) },

@@ -73,6 +73,13 @@ data class SessionExerciseEntity(
     val status: String = "Planned",
     @ColumnInfo(defaultValue = "1") val revision: Int = 1,
     @ColumnInfo(defaultValue = "''") val notes: String = "",
+    @ColumnInfo(defaultValue = "NULL") val suggestedWeightKg: Double? = null,
+    @ColumnInfo(defaultValue = "NULL") val suggestionSourceSessionId: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val suggestionSourceStartedAt: Long? = null,
+    @ColumnInfo(defaultValue = "''") val suggestionReason: String = "",
+    @ColumnInfo(defaultValue = "''") val previousResults: String = "",
+    @ColumnInfo(defaultValue = "0.0") val suggestionIncreaseKg: Double = 0.0,
+    @ColumnInfo(defaultValue = "NULL") val nextIncreaseKg: Double? = null,
     @Embedded(prefix = "plan_") val plan: WorkoutAssignment,
 )
 
@@ -111,6 +118,15 @@ data class SessionWithExercises(
     @get:Ignore val sets get() = exerciseResults.flatMap { it.sets }
 }
 
+data class HistoricalExercise(
+    @Embedded val exercise: SessionExerciseEntity,
+    @Relation(parentColumn = "sessionId", entityColumn = "sessionId") val session: SessionEntity,
+    @Relation(parentColumn = "sessionExerciseId", entityColumn = "sessionExerciseId") val sets: List<SetResultEntity>,
+)
+
+@Entity(tableName = "progression_preferences", primaryKeys = ["workbookId", "personId", "exerciseId", "loadConvention"])
+data class ProgressionPreference(val workbookId: String, val personId: String, val exerciseId: String, val loadConvention: String, val increaseKg: Double)
+
 @Entity(tableName = "local_settings")
 data class LocalSettingsEntity(@PrimaryKey val id: Int = 1, val writerDeviceId: String, val selectedPersonId: String? = null)
 
@@ -140,6 +156,13 @@ interface TrackerDao {
     @Query("SELECT * FROM set_results WHERE sessionExerciseId=:id ORDER BY setNumber, side") suspend fun sets(id: String): List<SetResultEntity>
     @Query("SELECT * FROM set_results WHERE sessionExerciseId=:id AND setNumber=:number AND side=:side") suspend fun set(id: String, number: Int, side: String): SetResultEntity?
     @Upsert suspend fun putSet(result: SetResultEntity)
+    @Transaction @Query("SELECT e.* FROM session_exercises e INNER JOIN sessions s ON e.sessionId=s.sessionId WHERE s.workbookId=:workbookId AND s.personId=:personId AND e.plan_exerciseId=:exerciseId AND s.status='Completed'")
+    suspend fun history(workbookId: String, personId: String, exerciseId: String): List<HistoricalExercise>
+    @Query("SELECT * FROM progression_preferences WHERE workbookId=:workbookId AND personId=:personId AND exerciseId=:exerciseId AND loadConvention=:convention")
+    suspend fun progressionPreference(workbookId: String, personId: String, exerciseId: String, convention: String): ProgressionPreference?
+    @Query("DELETE FROM progression_preferences WHERE workbookId=:workbookId AND personId=:personId AND exerciseId=:exerciseId AND loadConvention=:convention")
+    suspend fun clearProgressionPreference(workbookId: String, personId: String, exerciseId: String, convention: String)
+    @Upsert suspend fun putProgressionPreference(preference: ProgressionPreference)
     @Insert suspend fun insertSession(session: SessionEntity)
     @Insert suspend fun insertExercises(exercises: List<SessionExerciseEntity>)
     @Insert suspend fun insertActiveSession(active: ActiveSessionEntity)
@@ -148,10 +171,24 @@ interface TrackerDao {
 }
 
 @Database(entities = [PersonEntity::class, CatalogueEntity::class, CachedPlanEntity::class, SessionEntity::class,
-    SessionExerciseEntity::class, SetResultEntity::class, ActiveSessionEntity::class, LocalSettingsEntity::class], version = 2, exportSchema = true)
+    SessionExerciseEntity::class, SetResultEntity::class, ActiveSessionEntity::class, LocalSettingsEntity::class, ProgressionPreference::class], version = 3, exportSchema = true)
 abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
     companion object {
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE session_exercises ADD COLUMN suggestedWeightKg REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE session_exercises ADD COLUMN suggestionSourceSessionId TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE session_exercises ADD COLUMN suggestionSourceStartedAt INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE session_exercises ADD COLUMN suggestionReason TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE session_exercises ADD COLUMN previousResults TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE session_exercises ADD COLUMN suggestionIncreaseKg REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE session_exercises ADD COLUMN nextIncreaseKg REAL DEFAULT NULL")
+                // Preserve ET-2 sessions as they were; only newly started sessions derive suggestions.
+                db.execSQL("UPDATE session_exercises SET suggestedWeightKg=plan_startingWeightKg, nextIncreaseKg=plan_defaultIncreaseKg, suggestionReason='Existing session retained its starting load during upgrade.'")
+                db.execSQL("CREATE TABLE IF NOT EXISTS progression_preferences (workbookId TEXT NOT NULL, personId TEXT NOT NULL, exerciseId TEXT NOT NULL, loadConvention TEXT NOT NULL, increaseKg REAL NOT NULL, PRIMARY KEY(workbookId, personId, exerciseId, loadConvention))")
+            }
+        }
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE sessions ADD COLUMN trainingGroupId TEXT")

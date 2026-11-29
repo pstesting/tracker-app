@@ -6,6 +6,6 @@ import uk.co.pstesting.tracker.data.TrackerDatabase
 import uk.co.pstesting.tracker.data.WorkoutRepository
 
 class TrackerApplication : Application() {
-    private val database by lazy { Room.databaseBuilder(this, TrackerDatabase::class.java, "tracker.db").addMigrations(TrackerDatabase.MIGRATION_1_2).build() }
+    private val database by lazy { Room.databaseBuilder(this, TrackerDatabase::class.java, "tracker.db").addMigrations(TrackerDatabase.MIGRATION_1_2, TrackerDatabase.MIGRATION_2_3).build() }
     val workouts by lazy { WorkoutRepository(database) }
 }
