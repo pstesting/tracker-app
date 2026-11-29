@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -45,6 +46,9 @@ class WorkoutViewModel internal constructor(app: Application, private val savedS
         private set
     private val operations = Mutex()
     private val setDrafts = mutableStateMapOf<String, SetDraft>()
+    private val terminalExercises = mutableSetOf<String>()
+    private val terminalSessions = mutableSetOf<String>()
+    private val discardedSessions = mutableSetOf<String>()
     // The retained ViewModel keeps live form text across rotation/participant switches.
     // After process death, reload durable results rather than replaying an older saved bundle.
     var selectedExerciseId by mutableStateOf(savedState.get<String>("exerciseId"))
@@ -63,6 +67,7 @@ class WorkoutViewModel internal constructor(app: Application, private val savedS
 
     /** Valid edits are saved as unfinished immediately; Save set explicitly confirms completion. */
     fun changeSet(exerciseId: String, number: Int, side: String, draft: SetDraft, bodyweight: Boolean) {
+        if (exerciseId in terminalExercises) return
         val key = setKey(exerciseId, number, side)
         setDrafts[key] = draft
         val input = try { parseSetInput(draft.weight, draft.reps, draft.notes, false, bodyweight) }
@@ -70,7 +75,7 @@ class WorkoutViewModel internal constructor(app: Application, private val savedS
         message = ""
         pendingSaves++
         viewModelScope.launch {
-            try { operations.withLock { repository.saveSet(exerciseId, number, side, input, false) } }
+            try { operations.withLock { if (exerciseId !in terminalExercises) repository.saveSet(exerciseId, number, side, input, false) } }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { message = "Could not save these edits. Keep this screen open and try Save set again." }
             finally { pendingSaves-- }
@@ -114,11 +119,21 @@ class WorkoutViewModel internal constructor(app: Application, private val savedS
 
     val selectedSessionId = MutableStateFlow(savedState.get<String>("sessionId"))
     @OptIn(ExperimentalCoroutinesApi::class)
-    val selectedSession = selectedSessionId.flatMapLatest { id -> if (id == null) flowOf(null) else repository.session(id) }
+    val selectedSession = selectedSessionId.flatMapLatest { id -> if (id == null) flowOf(null) else repository.session(id).onEach { details ->
+        if (details == null && selectedSessionId.value == id) {
+            terminalSessions.add(id)
+            discardedSessions.add(id)
+            clearDraft(id)
+            savedState.remove<String>("exercise:$id")
+            openSession(null)
+            message = "That session is no longer on this phone."
+        }
+    } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val drafts = mutableStateMapOf<String, String>()
     fun notesFor(id: String, stored: String): String = drafts[id] ?: savedState.get<String>("notes:$id") ?: stored
     fun changeNotes(id: String, value: String) {
+        if (id in terminalSessions) return
         drafts[id] = value
         savedState["notes:$id"] = value
     }
@@ -133,6 +148,7 @@ class WorkoutViewModel internal constructor(app: Application, private val savedS
 
     fun selectPerson(id: String) = perform { repository.selectPerson(id) }
     fun openSession(id: String?) {
+        if (id in discardedSessions) { message = "That session has been discarded."; return }
         selectedSessionId.value = id
         savedState["sessionId"] = id
         openExercise(savedState.get<String>("exercise:$id"))
@@ -161,6 +177,29 @@ class WorkoutViewModel internal constructor(app: Application, private val savedS
         openSession(null)
         message = "Session finished and saved on this phone."
     }
+    fun cancelSession(id: String, notes: String) = perform {
+        val details = repository.sessionDetails(id)
+        // Valid edits queued before this operation finish first. Invalid form text is not flushed.
+        repository.cancelSession(id, notes)
+        forgetSession(id, details?.exercises.orEmpty().map { it.sessionExerciseId }, discarded = false)
+        message = "Workout cancelled. Saved results are kept for review and excluded from future weight suggestions."
+    }
+    fun discardSession(id: String) = perform {
+        val details = repository.sessionDetails(id)
+        repository.discardSession(id)
+        forgetSession(id, details?.exercises.orEmpty().map { it.sessionExerciseId }, discarded = true)
+        message = "Session discarded from this phone."
+    }
+    private fun forgetSession(id: String, exercises: List<String>, discarded: Boolean) {
+        terminalSessions.add(id)
+        terminalExercises.addAll(exercises)
+        if (discarded) discardedSessions.add(id)
+        setDrafts.keys.filter { key -> exercises.any { key.startsWith("set:$it:") } }.toList().forEach { setDrafts.remove(it) }
+        clearDraft(id)
+        savedState.remove<String>("exercise:$id")
+        if (selectedSessionId.value == id) openSession(null)
+    }
+
     private fun perform(block: suspend () -> Unit) {
         if (busy) return
         busy = true

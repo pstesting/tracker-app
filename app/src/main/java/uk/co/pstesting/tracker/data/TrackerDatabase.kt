@@ -56,10 +56,12 @@ data class SessionEntity(
     val operationId: String,
     val syncState: String = LOCAL_ONLY,
     val trainingGroupId: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val cancelledAt: Long? = null,
 ) {
     companion object {
         const val ACTIVE = "Active"
         const val COMPLETED = "Completed"
+        const val CANCELLED = "Cancelled"
         const val LOCAL_ONLY = "Local only"
     }
 }
@@ -163,6 +165,7 @@ interface TrackerDao {
     @Query("DELETE FROM progression_preferences WHERE workbookId=:workbookId AND personId=:personId AND exerciseId=:exerciseId AND loadConvention=:convention")
     suspend fun clearProgressionPreference(workbookId: String, personId: String, exerciseId: String, convention: String)
     @Upsert suspend fun putProgressionPreference(preference: ProgressionPreference)
+    @Query("DELETE FROM sessions WHERE sessionId=:id") suspend fun deleteSession(id: String)
     @Insert suspend fun insertSession(session: SessionEntity)
     @Insert suspend fun insertExercises(exercises: List<SessionExerciseEntity>)
     @Insert suspend fun insertActiveSession(active: ActiveSessionEntity)
@@ -171,10 +174,15 @@ interface TrackerDao {
 }
 
 @Database(entities = [PersonEntity::class, CatalogueEntity::class, CachedPlanEntity::class, SessionEntity::class,
-    SessionExerciseEntity::class, SetResultEntity::class, ActiveSessionEntity::class, LocalSettingsEntity::class, ProgressionPreference::class], version = 3, exportSchema = true)
+    SessionExerciseEntity::class, SetResultEntity::class, ActiveSessionEntity::class, LocalSettingsEntity::class, ProgressionPreference::class], version = 4, exportSchema = true)
 abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
     companion object {
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sessions ADD COLUMN cancelledAt INTEGER DEFAULT NULL")
+            }
+        }
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE session_exercises ADD COLUMN suggestedWeightKg REAL DEFAULT NULL")

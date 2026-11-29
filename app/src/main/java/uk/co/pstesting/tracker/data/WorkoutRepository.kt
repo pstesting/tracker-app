@@ -51,9 +51,9 @@ class WorkoutRepository(
         val ids = listOf(startInTransaction(firstPerson, firstWorkout), startInTransaction(secondPerson, secondWorkout))
         val sessions = ids.map { requireNotNull(dao.session(it)) }
         val groups = sessions.mapNotNull { it.trainingGroupId }.distinct()
-        if (groups.size > 1) throw WorkoutFailure("These sessions already belong to different training pairs. Finish those sessions first.")
+        if (groups.size > 1) throw WorkoutFailure("These sessions already belong to different training pairs. Finish or cancel those sessions first.")
         val group = groups.singleOrNull() ?: newId()
-        if (dao.sessionsInGroup(group).any { it.sessionId !in ids }) throw WorkoutFailure("An active session already belongs to another training pair. Resume or finish it first.")
+        if (dao.sessionsInGroup(group).any { it.sessionId !in ids }) throw WorkoutFailure("An active session already belongs to another training pair. Resume, finish or cancel it first.")
         sessions.filter { it.trainingGroupId != group }.forEach { dao.updateSession(it.copy(trainingGroupId = group, revision = it.revision + 1)) }
         dao.putSettings(settingsInTransaction().copy(selectedPersonId = firstPerson))
         ids
@@ -64,7 +64,7 @@ class WorkoutRepository(
         val existing = dao.activeSession(personId)?.let { dao.session(it.sessionId) }
         if (existing != null) {
             if (existing.workoutId == workoutId && existing.workbookId == catalogue.catalogue.workbookId) return existing.sessionId
-            throw WorkoutFailure("Resume or finish this person's active session before starting another workout.")
+            throw WorkoutFailure("Resume, finish or cancel this person's active session before starting another workout.")
         }
         val plans = catalogue.plans.map { it.plan }.filter { it.personId == personId && it.workoutId == workoutId && it.active }.sortedBy { it.plannedOrder }
         if (plans.isEmpty()) throw WorkoutFailure("This workout has no active exercises in the cached plan. Refresh workouts if it has changed.")
@@ -103,8 +103,28 @@ class WorkoutRepository(
     suspend fun finishSession(id: String, notes: String) = database.withTransaction {
         val session = dao.session(id) ?: throw WorkoutFailure("Session not found on this phone.")
         if (session.status == SessionEntity.COMPLETED) return@withTransaction
+        if (session.status != SessionEntity.ACTIVE) throw WorkoutFailure("Only an active workout can be finished.")
         dao.updateSession(session.copy(status = SessionEntity.COMPLETED, completedAt = clock.millis(), notes = notes, revision = session.revision + 1))
         dao.clearActiveSession(session.personId, id)
+    }
+
+    /** Cancel retains recorded work but releases only this participant's active-session slot. */
+    suspend fun cancelSession(id: String, notes: String) = database.withTransaction {
+        val session = dao.session(id) ?: throw WorkoutFailure("Session not found on this phone.")
+        if (session.status == SessionEntity.CANCELLED) return@withTransaction
+        if (session.status != SessionEntity.ACTIVE) throw WorkoutFailure("Only an active workout can be cancelled.")
+        if (session.syncState != SessionEntity.LOCAL_ONLY) throw WorkoutFailure("This workout may have shared data and cannot be cancelled locally.")
+        dao.updateSession(session.copy(status = SessionEntity.CANCELLED, completedAt = null, cancelledAt = clock.millis(),
+            notes = notes, revision = session.revision + 1))
+        dao.clearActiveSession(session.personId, id)
+    }
+
+    /** Foreign-key cascades remove this local session's exercises, sets and active slot atomically. */
+    suspend fun discardSession(id: String) = database.withTransaction {
+        val session = dao.session(id) ?: return@withTransaction // repeated confirmation is harmless
+        if (session.syncState != SessionEntity.LOCAL_ONLY) throw WorkoutFailure("This session may have shared data and cannot be discarded locally.")
+        if (session.status !in listOf(SessionEntity.ACTIVE, SessionEntity.COMPLETED, SessionEntity.CANCELLED)) throw WorkoutFailure("This session cannot be discarded in its current state.")
+        dao.deleteSession(id)
     }
 
     /** A saved slot keeps its ID; edits and double taps cannot create extra sets. */

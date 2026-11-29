@@ -95,12 +95,15 @@ fun WorkoutHomeScreen(home: WorkoutHome, busy: Boolean, message: String, onConne
                 Text("${plans.size} exercises · ${plans.map { it.pair }.filter { it.isNotBlank() }.distinct().joinToString(" / ").ifBlank { "No pairings" }}")
                 Button(onClick = { onStart(requireNotNull(person).personId, plans.first().workoutId) }, enabled = !busy && active.isEmpty()) { Text("Start session") }
                 if (home.people.count { it.inCurrentPlan } > 1) OutlinedButton(onClick = { togetherWorkout = plans.first().workoutId }, enabled = !busy) { Text("Train together") }
-                if (active.isNotEmpty()) Text("Resume or finish your active session first.", style = MaterialTheme.typography.bodySmall)
+                if (active.isNotEmpty()) Text("Resume, finish or cancel your active session first.", style = MaterialTheme.typography.bodySmall)
             } }
         }
         val finished = sessions.filter { it.status == SessionEntity.COMPLETED }
         if (finished.isNotEmpty()) item { Text("Finished sessions", style = MaterialTheme.typography.titleLarge) }
         items(finished, key = { it.sessionId }) { session -> SessionCard(session, "View session", busy) { onOpenSession(session.sessionId) } }
+        val cancelled = sessions.filter { it.status == SessionEntity.CANCELLED }
+        if (cancelled.isNotEmpty()) item { Text("Cancelled sessions", style = MaterialTheme.typography.titleLarge) }
+        items(cancelled, key = { it.sessionId }) { session -> SessionCard(session, "Review cancelled session", busy) { onOpenSession(session.sessionId) } }
     }
     togetherWorkout?.let { workoutId ->
         val others = home.catalogue?.plans.orEmpty().map { it.plan }.filter { it.active && it.personId != person?.personId }
@@ -132,7 +135,8 @@ private fun SessionCard(session: SessionEntity, action: String, busy: Boolean, o
 @Composable
 fun SessionScreen(details: SessionWithExercises?, notes: String, busy: Boolean, message: String,
     onNotesChanged: (String) -> Unit, onClose: () -> Unit, onSave: (String, String) -> Unit, onFinish: (String, String) -> Unit,
-    partners: List<SessionEntity>, onSwitch: (String) -> Unit, onExercise: (String) -> Unit) {
+    partners: List<SessionEntity>, onSwitch: (String) -> Unit, onExercise: (String) -> Unit,
+    onCancel: (String, String) -> Unit, onDiscard: (String) -> Unit) {
     if (details == null) { LinearProgressIndicator(Modifier.fillMaxWidth()); return }
     val session = details.session
     val active = session.status == SessionEntity.ACTIVE
@@ -149,6 +153,7 @@ fun SessionScreen(details: SessionWithExercises?, notes: String, busy: Boolean, 
                 Text("Started ${stamp(session.startedAt)}")
                 Text("${session.status} · Saved on this phone")
                 session.completedAt?.let { Text("Finished ${stamp(it)}") }
+                session.cancelledAt?.let { Text("Cancelled ${stamp(it)}") }
             }
             item { Text("Choose any exercise", style = MaterialTheme.typography.titleLarge) }
             items(details.exercises.sortedBy { it.plan.plannedOrder }, key = { it.sessionExerciseId }) { exercise ->
@@ -175,6 +180,7 @@ fun SessionScreen(details: SessionWithExercises?, notes: String, busy: Boolean, 
                     Button(onClick = { onSave(session.sessionId, notes) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Save and close") }
                     OutlinedButton(onClick = { confirmFinish = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Finish session") }
                 } else TextButton(onClick = onClose) { Text("Back to workouts") }
+                SessionActions(session, notes, busy, onCancel, onDiscard)
             }
         }
     }

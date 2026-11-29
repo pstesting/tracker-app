@@ -1,6 +1,6 @@
 # Remaining exercise tracker work
 
-ET-0, ET-1 and ET-2 are merged. ET-3 delivers frozen previous-performance suggestions, progression and manual weight controls. The working gym flow remains the basis for later UI changes.
+ET-0 through ET-3 are accepted and merged. ET-3a delivers local cancellation and confirmed discard. The working gym flow remains the basis for later UI changes.
 
 | Phase | Scope |
 | --- | --- |
@@ -12,9 +12,9 @@ ET-0, ET-1 and ET-2 are merged. ET-3 delivers frozen previous-performance sugges
 
 ## Cancel and discard
 
-Requested on 28 November 2026 and deliberately reserved for ET-3a, before synchronisation. Cancel should release that participant's active-session slot without marking the workout completed. Discard should remove an unwanted session through the app, without manual sheet edits. The other participant's session must remain independent, and cancelled/discarded sessions must not drive progression.
+Requested on 28 November 2026 and delivered in [ET-3a](ET-3a.md), before synchronisation. Cancel releases that participant's active-session slot without marking the workout completed. Discard removes an unwanted session through the app, without manual sheet edits. The other participant's session remains independent. Cancelled/discarded records are excluded from new progression calculations.
 
-ET-3a should distinguish cancelling from finishing, explain what is retained/removed, confirm destructive discard, and handle queued edits. ET-4 must extend discard to any already-uploaded data through its own deletion/reconciliation flow; editing the sheet manually is not the intended workflow.
+ET-3a distinguishes cancellation from finishing, explains retention/removal, confirms destructive discard and handles queued edits. ET-4 must extend discard to any already-uploaded data through its own deletion/reconciliation flow; editing the sheet manually is not the intended workflow.
 
 ## UI phase
 
