@@ -83,7 +83,7 @@ fun WorkoutHomeScreen(home: WorkoutHome, busy: Boolean, message: String, onConne
         }
         home.catalogue?.let { cache -> item {
             Text("Workout plan saved ${stamp(cache.catalogue.refreshedAt)}", style = MaterialTheme.typography.bodySmall)
-            Text("Session history stays on this phone in this preview.", style = MaterialTheme.typography.bodySmall)
+            Text("Sync closed sessions through Google connection to share history.", style = MaterialTheme.typography.bodySmall)
         } }
         if (active.isNotEmpty()) item { Text("In progress", style = MaterialTheme.typography.titleLarge) }
         items(active, key = { it.sessionId }) { session -> SessionCard(session, "Resume session", busy) { onOpenSession(session.sessionId) } }
@@ -127,7 +127,7 @@ private fun SessionCard(session: SessionEntity, action: String, busy: Boolean, o
     Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("${session.personName} · ${session.workoutName}", style = MaterialTheme.typography.titleMedium)
         Text(stamp(session.startedAt))
-        Text("${session.status} · Saved on this phone", style = MaterialTheme.typography.bodySmall)
+        Text("${session.status} · ${session.syncState}", style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = onOpen, enabled = !busy) { Text(action) }
     } }
 }
@@ -151,7 +151,7 @@ fun SessionScreen(details: SessionWithExercises?, notes: String, busy: Boolean, 
                 Text(session.personName, style = MaterialTheme.typography.titleLarge)
                 Text(session.workoutName, style = MaterialTheme.typography.headlineLarge)
                 Text("Started ${stamp(session.startedAt)}")
-                Text("${session.status} · Saved on this phone")
+                Text("${session.status} · ${session.syncState}")
                 session.completedAt?.let { Text("Finished ${stamp(it)}") }
                 session.cancelledAt?.let { Text("Cancelled ${stamp(it)}") }
             }

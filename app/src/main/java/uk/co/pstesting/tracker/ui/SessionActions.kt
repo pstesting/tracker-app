@@ -19,7 +19,7 @@ import uk.co.pstesting.tracker.data.SessionEntity
 @Composable
 internal fun SessionActions(session: SessionEntity, notes: String, busy: Boolean,
     onCancel: (String, String) -> Unit, onDiscard: (String) -> Unit) {
-    if (session.syncState != SessionEntity.LOCAL_ONLY || session.status !in listOf(SessionEntity.ACTIVE, SessionEntity.COMPLETED, SessionEntity.CANCELLED)) return
+    if ((session.syncState != SessionEntity.LOCAL_ONLY && !(session.status != SessionEntity.ACTIVE && session.syncState in listOf("Queued","Synced"))) || session.status !in listOf(SessionEntity.ACTIVE, SessionEntity.COMPLETED, SessionEntity.CANCELLED)) return
     var action by rememberSaveable(session.sessionId) { mutableStateOf<String?>(null) }
     Column {
         if (session.status == SessionEntity.ACTIVE) OutlinedButton(onClick = { action = "cancel" }, enabled = !busy,
@@ -37,7 +37,7 @@ internal fun SessionActions(session: SessionEntity, notes: String, busy: Boolean
                 Text("Started ${stamp(session.startedAt)}")
                 Text(if (cancelling)
                     "Saved sets and session notes are kept as Cancelled for review. You can start another workout. This workout becomes read-only and is excluded from future weight suggestions. Invalid unsaved set text will be discarded."
-                    else "This permanently removes this session and its recorded sets and notes from this phone. It cannot be undone. The workout plan stays available for a new session.")
+                    else "This removes this session and its recorded sets and notes. If it has reached Sheets, deletion will be queued for sync. It cannot be undone. The workout plan stays available.")
                 if (session.trainingGroupId != null) Text("Only ${session.personName}'s session is affected. The other participant's session is kept.")
             }
         }, confirmButton = {

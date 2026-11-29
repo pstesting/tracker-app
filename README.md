@@ -2,11 +2,11 @@
 
 Android workout tracker for two participants, with offline session recording and Google Sheets as the shared review record.
 
-## Current slice: ET-3a cancel and discard
+## Current slice: ET-4 Sheets sync and shared history
 
-ET-0 through ET-3 are accepted and merged. ET-3a lets you cancel an active workout while keeping its saved results for review, or permanently discard a local session without editing Sheets. Actions are confirmed per participant, handle pending edits and preserve the other participant's workout. See [ET-3a build and acceptance checks](docs/ET-3a.md).
+ET-0 through ET-3a are accepted and merged. ET-4 queues finished/cancelled workouts for verified Sheets upload, reconciles interrupted requests, imports the other phone's history and extends discard to shared data. It also assigns missing workout IDs and creates current-history review views. See [ET-4 setup, build and phone checks](docs/ET-4.md).
 
-Cancelled/deleted sessions do not drive new progression suggestions. Existing suggestions remain frozen. Room upgrades preserve earlier data. [The roadmap](docs/ROADMAP.md) retains ET-4 synchronisation and the separate UI phase.
+Enable sync for the chosen workbook in Google Sheets connection. Pending uploads run while the app is open and online; use Sync now to refresh incoming history. Active workouts stay on their recording phone. Imported visits are read-only; discard shared visits on their recording phone. Cancelled/deleted sessions do not drive new progression suggestions, and existing suggestions remain frozen. Room upgrades preserve earlier data. The dedicated UI phase remains in [the roadmap](docs/ROADMAP.md).
 
 ## Google connection
 
@@ -42,7 +42,7 @@ Paste the ET-0 **test** workbook link into the app; workbook IDs and account det
 | --- | --- |
 | `app/` | Compose workout/connection screens, Room storage, retained consent flow and private recovery storage |
 | `workout-core/` | Workout definitions, progression/decimal controls, set-entry validation and resolution handoff state |
-| `sheets-core/` | JVM-testable workbook validation and temporary-tab probe |
+| `sheets-core/` | JVM-testable workbook validation, stable IDs, immutable sync journals and temporary-tab probe |
 | `contract/sheets-schema.json` | Shared headers, field mappings and enum definitions; no personal records |
 | `docs/ET-0.md` | Confirmed requirements, increment boundaries and verification status |
 | `docs/DEVICE_CHECKLIST.md` | Both-phone checks, cancellation, interrupted uploads and recovery |
@@ -51,6 +51,6 @@ No workbook URLs, personal workout data, access tokens or signing keys are inclu
 
 ## Verification
 
-Linux and Windows CI run the core JVM tests, Room/migration, Compose entry, ViewModel save-ordering and authorisation regression tests under Robolectric, Android lint and debug assembly. Robolectric tests target API 28 and run on JDK 17. The first test run downloads its Android runtime. ET-3a phone acceptance remains a manual check; a fake authorisation result cannot prove actual Google consent.
+Linux and Windows CI run the core JVM tests, Room/migration, two-phone sync, Compose entry, ViewModel save-ordering and authorisation regression tests under Robolectric, Android lint and debug assembly. Robolectric tests target API 28 and run on JDK 17. The first test run downloads its Android runtime. ET-4 phone acceptance remains a manual check; transport doubles cannot prove live Google consent or calculated Sheets views.
 
 See [device checklist](docs/DEVICE_CHECKLIST.md) for remaining acceptance checks.

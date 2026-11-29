@@ -131,7 +131,7 @@ class WorkoutRepositoryTest {
         assertEquals(first, database.trackerDao().session(id))
         assertEquals(SessionEntity.COMPLETED, first.status)
         assertEquals("Finished notes", first.notes)
-        assertEquals(SessionEntity.LOCAL_ONLY, first.syncState)
+        assertEquals("Queued", first.syncState)
         assertEquals("Planned", database.trackerDao().sessionDetails(id)!!.exercises.single().status)
         assertNotEquals(id, repository.startSession("example_a", "example_workout"))
     }

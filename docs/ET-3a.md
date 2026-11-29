@@ -47,7 +47,7 @@ Use test sessions and keep personal evidence private.
 7. Finish a qualifying test visit and start another to see its suggestion. Discard the source visit: the already-started session must keep its frozen suggestion. Cancel that current test session and start a fresh one; the discarded source must no longer drive a new increase. Cancelled qualifying results must not drive it either.
 8. Rotate while a confirmation dialog is open. It may restore the request but must not perform the action automatically. Confirm or dismiss once, then force-stop/reopen: a discarded record must not return or leave a loading screen.
 
-Automated checks cover retained/restarted cancellation, idempotency, terminal-state guards, progression exclusion, cascade deletion, older/newer sessions, partner isolation, storage rollback, concurrent saves/finish, queued/invalid/stale form callbacks, stale activity restoration, confirmations and all three legacy schema upgrades. Linux and Windows CI run tests, lint and APK assembly. ET-3a phone acceptance remains pending.
+Automated checks cover retained/restarted cancellation, idempotency, terminal-state guards, progression exclusion, cascade deletion, older/newer sessions, partner isolation, storage rollback, concurrent saves/finish, queued/invalid/stale form callbacks, stale activity restoration, confirmations and all three legacy schema upgrades. Linux and Windows CI run tests, lint and APK assembly. ET-3a was accepted and merged by the user on 29 November 2026.
 
 ## Next work
 

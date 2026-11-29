@@ -49,6 +49,7 @@ class AuthorizationRotationTest {
     private lateinit var consent: PendingIntent
     @Before fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        context.getSharedPreferences("et0_connection",0).edit().clear().commit()
         database = Room.inMemoryDatabaseBuilder(context, TrackerDatabase::class.java).allowMainThreadQueries().build()
         authorizer = DelayedAuthorizer()
         model = ConnectionViewModel(context, SavedStateHandle(), authorizer, WorkoutRepository(database))
@@ -107,5 +108,37 @@ class AuthorizationRotationTest {
         assertNull(model.pendingResolution.value)
         authorizer.successes.last()(GoogleAccess.Consent(consent))
         assertNotNull(model.pendingResolution.value)
+    }
+
+    @Test fun `sync opt in stays with its workbook when the link changes`() {
+        model.request(CheckAction.SYNC)
+        assertTrue(authorizer.successes.isEmpty())
+        model.enableSync()
+        assertTrue(model.syncConfigured)
+        assertTrue(model.syncEnabled)
+        assertEquals(1,authorizer.successes.size)
+        model.authorisationFailed("Cancelled")
+        model.updateWorkbook("other_example_workbook")
+        assertFalse(model.syncConfigured)
+        model.request(CheckAction.SYNC)
+        model.resumeSync()
+        assertEquals(1,authorizer.successes.size)
+        assertFalse(model.syncEnabled)
+        model.updateWorkbook("https://docs.google.com/spreadsheets/d/example_workbook_id/edit")
+        assertTrue(model.syncConfigured)
+    }
+
+    @Test fun `cancelled sync consent pauses retries and keeps queued work`() {
+        model.enableSync()
+        authorizer.successes.single()(GoogleAccess.Consent(consent))
+        assertNotNull(model.pendingResolution.value)
+        model.receiveAccess(GoogleAccess.MissingPermission)
+        assertTrue(model.syncConfigured)
+        assertFalse(model.syncEnabled)
+        assertFalse(model.busy)
+        assertNull(model.pendingResolution.value)
+        model.resumeSync()
+        assertTrue(model.syncEnabled)
+        assertEquals(2,authorizer.successes.size)
     }
 }

@@ -12,3 +12,5 @@ dependencies {
     testImplementation("org.json:json:20240303")
     testImplementation(kotlin("test-junit"))
 }
+
+kotlin { sourceSets.getByName("test").kotlin.srcDir(rootProject.file("test-support")) }

@@ -165,6 +165,18 @@ interface TrackerDao {
     @Query("DELETE FROM progression_preferences WHERE workbookId=:workbookId AND personId=:personId AND exerciseId=:exerciseId AND loadConvention=:convention")
     suspend fun clearProgressionPreference(workbookId: String, personId: String, exerciseId: String, convention: String)
     @Upsert suspend fun putProgressionPreference(preference: ProgressionPreference)
+    @Query("SELECT * FROM sync_layouts WHERE workbookId=:book AND writerId=:writer") suspend fun syncLayout(book:String,writer:String):SyncLayout?
+    @Upsert suspend fun putLayout(layout:SyncLayout)
+    @Query("SELECT * FROM sync_outbox ORDER BY rowid") fun observeOutbox():Flow<List<SyncOutbox>>
+    @Query("SELECT * FROM sync_outbox WHERE workbookId=:book ORDER BY rowid") suspend fun outboxForWorkbook(book:String):List<SyncOutbox>
+    @Query("SELECT * FROM sync_outbox WHERE operationId=:id") suspend fun outboxOperation(id:String):SyncOutbox?
+    @Query("SELECT * FROM sync_outbox WHERE sessionId=:id") suspend fun sessionOutbox(id:String):List<SyncOutbox>
+    @Upsert suspend fun putOutbox(item:SyncOutbox)
+    @Query("DELETE FROM sync_outbox WHERE operationId=:id") suspend fun deleteOutbox(id:String)
+    @Query("SELECT * FROM sync_deletions WHERE workbookId=:book AND sessionId=:id") suspend fun deletion(book:String,id:String):SyncDeletion?
+    @Upsert suspend fun putDeletion(item:SyncDeletion)
+    @Query("SELECT * FROM sessions WHERE workbookId=:book AND status IN ('Completed','Cancelled')") suspend fun terminalSessions(book:String):List<SessionEntity>
+    @Query("SELECT * FROM set_results WHERE setId=:id") suspend fun setById(id:String):SetResultEntity?
     @Query("DELETE FROM sessions WHERE sessionId=:id") suspend fun deleteSession(id: String)
     @Insert suspend fun insertSession(session: SessionEntity)
     @Insert suspend fun insertExercises(exercises: List<SessionExerciseEntity>)
@@ -174,10 +186,17 @@ interface TrackerDao {
 }
 
 @Database(entities = [PersonEntity::class, CatalogueEntity::class, CachedPlanEntity::class, SessionEntity::class,
-    SessionExerciseEntity::class, SetResultEntity::class, ActiveSessionEntity::class, LocalSettingsEntity::class, ProgressionPreference::class], version = 4, exportSchema = true)
+    SessionExerciseEntity::class, SetResultEntity::class, ActiveSessionEntity::class, LocalSettingsEntity::class, ProgressionPreference::class, SyncLayout::class, SyncOutbox::class, SyncDeletion::class], version = 5, exportSchema = true)
 abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
     companion object {
+        val MIGRATION_4_5 = object : Migration(4,5) {
+            override fun migrate(db:SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS sync_layouts (workbookId TEXT NOT NULL, writerId TEXT NOT NULL, sessionSheet INTEGER NOT NULL, exerciseSheet INTEGER NOT NULL, setSheet INTEGER NOT NULL, nextSessionRow INTEGER NOT NULL, nextExerciseRow INTEGER NOT NULL, nextSetRow INTEGER NOT NULL, PRIMARY KEY(workbookId,writerId))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS sync_outbox (operationId TEXT NOT NULL, workbookId TEXT NOT NULL, sessionId TEXT NOT NULL, revision INTEGER NOT NULL, deleted INTEGER NOT NULL, operation TEXT NOT NULL, attempts INTEGER NOT NULL, error TEXT NOT NULL, PRIMARY KEY(operationId))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS sync_deletions (workbookId TEXT NOT NULL, sessionId TEXT NOT NULL, revision INTEGER NOT NULL, writerId TEXT NOT NULL, PRIMARY KEY(workbookId,sessionId))")
+            }
+        }
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE sessions ADD COLUMN cancelledAt INTEGER DEFAULT NULL")

@@ -186,9 +186,9 @@ class WorkoutViewModel internal constructor(app: Application, private val savedS
     }
     fun discardSession(id: String) = perform {
         val details = repository.sessionDetails(id)
-        repository.discardSession(id)
+        val sharedDeletion=repository.discardSession(id)
         forgetSession(id, details?.exercises.orEmpty().map { it.sessionExerciseId }, discarded = true)
-        message = "Session discarded from this phone."
+        message = if(sharedDeletion)"Session discarded here. Shared deletion is queued for sync." else "Session discarded from this phone."
     }
     private fun forgetSession(id: String, exercises: List<String>, discarded: Boolean) {
         terminalSessions.add(id)
