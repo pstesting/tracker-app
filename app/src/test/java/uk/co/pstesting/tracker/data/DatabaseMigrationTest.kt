@@ -25,6 +25,7 @@ class DatabaseMigrationTest {
     @Test fun `upgrade keeps ET1 cache active and completed sessions and local identity`(): Unit = verifyUpgrade(1)
     @Test fun `upgrade keeps ET2 actual results drafts notes and training association`(): Unit = verifyUpgrade(2)
     @Test fun `upgrade keeps ET3 frozen suggestions and future increase preferences`(): Unit = verifyUpgrade(3)
+    @Test fun `upgrade keeps ET3a records while creating a durable sync outbox`(): Unit = verifyUpgrade(4)
     private fun verifyUpgrade(version: Int): Unit = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val path = File(directory.root, "migration.db").absolutePath
@@ -56,7 +57,7 @@ class DatabaseMigrationTest {
                 db.insertOrThrow("session_exercises", null, planValues().apply {
                     put("sessionExerciseId", "exercise_$id"); put("sessionId", id); put("actualOrder", if (version == 1 || id == "active") 1 else 0); put("status", if (version >= 2 && id == "active") "In progress" else "Planned")
                     if (version >= 2) { put("revision", 4); put("notes", "Original exercise notes") }
-                    if (version == 3) {
+                    if (version >= 3) {
                         put("suggestedWeightKg", 13.5); put("suggestionSourceSessionId", "finished"); put("suggestionSourceStartedAt", 100L)
                         put("suggestionReason", "Frozen original reason"); put("previousResults", "Original previous results")
                         put("suggestionIncreaseKg", 0.5); put("nextIncreaseKg", 0.25)
@@ -70,11 +71,11 @@ class DatabaseMigrationTest {
                 db.insertOrThrow("set_results", null, values("setId" to "draft_set", "sessionExerciseId" to "exercise_active", "setNumber" to 1,
                     "side" to "Right", "weightKg" to null, "reps" to 0, "status" to "Draft", "recordedAt" to 160L, "revision" to 1, "notes" to "Unfinished side", "setType" to "Working"))
             }
-            if (version == 3) db.insertOrThrow("progression_preferences", null, values("workbookId" to "original_workbook", "personId" to "example_a",
+            if (version >= 3) db.insertOrThrow("progression_preferences", null, values("workbookId" to "original_workbook", "personId" to "example_a",
                 "exerciseId" to "example_step", "loadConvention" to examplePlan().loadConvention(), "increaseKg" to 0.25))
             db.version = version
         }
-        val database = Room.databaseBuilder(context, TrackerDatabase::class.java, path).addMigrations(TrackerDatabase.MIGRATION_1_2, TrackerDatabase.MIGRATION_2_3, TrackerDatabase.MIGRATION_3_4).allowMainThreadQueries().build()
+        val database = Room.databaseBuilder(context, TrackerDatabase::class.java, path).addMigrations(TrackerDatabase.MIGRATION_1_2, TrackerDatabase.MIGRATION_2_3, TrackerDatabase.MIGRATION_3_4, TrackerDatabase.MIGRATION_4_5).allowMainThreadQueries().build()
         try {
             val dao = database.trackerDao()
             assertEquals("original_device", dao.settings()!!.writerDeviceId)
@@ -90,8 +91,8 @@ class DatabaseMigrationTest {
                 assertEquals(if (version >= 2 && id == "active") 1 else 0, session.exercises.single().actualOrder)
                 assertEquals(if (version >= 2 && id == "active") "In progress" else "Planned", session.exercises.single().status)
                 assertEquals(if (version >= 2) "Original exercise notes" else "", session.exercises.single().notes)
-                assertEquals(if (version == 3) 13.5 else 10.0, session.exercises.single().suggestedWeightKg)
-                if (version == 3) {
+                assertEquals(if (version >= 3) 13.5 else 10.0, session.exercises.single().suggestedWeightKg)
+                if (version >= 3) {
                     val exercise = session.exercises.single()
                     assertEquals("finished", exercise.suggestionSourceSessionId)
                     assertEquals("Frozen original reason", exercise.suggestionReason)

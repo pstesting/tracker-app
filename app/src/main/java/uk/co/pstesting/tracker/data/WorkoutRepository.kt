@@ -18,6 +18,7 @@ class WorkoutRepository(
     val people = dao.observePeople()
     val settings = dao.observeSettings()
     val sessions = dao.observeSessions()
+    val uploads = dao.observeOutbox()
     fun session(id: String) = dao.observeSession(id)
     suspend fun sessionDetails(id: String) = dao.sessionDetails(id)
 
@@ -104,8 +105,9 @@ class WorkoutRepository(
         val session = dao.session(id) ?: throw WorkoutFailure("Session not found on this phone.")
         if (session.status == SessionEntity.COMPLETED) return@withTransaction
         if (session.status != SessionEntity.ACTIVE) throw WorkoutFailure("Only an active workout can be finished.")
-        dao.updateSession(session.copy(status = SessionEntity.COMPLETED, completedAt = clock.millis(), notes = notes, revision = session.revision + 1))
+        dao.updateSession(session.copy(status = SessionEntity.COMPLETED, completedAt = clock.millis(), notes = notes, revision = session.revision + 1, syncState = "Queued"))
         dao.clearActiveSession(session.personId, id)
+        enqueueSnapshot(dao, requireNotNull(dao.sessionDetails(id)))
     }
 
     /** Cancel retains recorded work but releases only this participant's active-session slot. */
@@ -115,16 +117,28 @@ class WorkoutRepository(
         if (session.status != SessionEntity.ACTIVE) throw WorkoutFailure("Only an active workout can be cancelled.")
         if (session.syncState != SessionEntity.LOCAL_ONLY) throw WorkoutFailure("This workout may have shared data and cannot be cancelled locally.")
         dao.updateSession(session.copy(status = SessionEntity.CANCELLED, completedAt = null, cancelledAt = clock.millis(),
-            notes = notes, revision = session.revision + 1))
+            notes = notes, revision = session.revision + 1, syncState = "Queued"))
         dao.clearActiveSession(session.personId, id)
+        enqueueSnapshot(dao, requireNotNull(dao.sessionDetails(id)))
     }
 
     /** Foreign-key cascades remove this local session's exercises, sets and active slot atomically. */
     suspend fun discardSession(id: String) = database.withTransaction {
-        val session = dao.session(id) ?: return@withTransaction // repeated confirmation is harmless
-        if (session.syncState != SessionEntity.LOCAL_ONLY) throw WorkoutFailure("This session may have shared data and cannot be discarded locally.")
-        if (session.status !in listOf(SessionEntity.ACTIVE, SessionEntity.COMPLETED, SessionEntity.CANCELLED)) throw WorkoutFailure("This session cannot be discarded in its current state.")
+        val session = dao.session(id) ?: return@withTransaction false
+        val writer = settingsInTransaction().writerDeviceId
+        if(session.writerDeviceId != writer || (session.status == SessionEntity.ACTIVE && session.syncState != SessionEntity.LOCAL_ONLY)) throw WorkoutFailure("Only the recording phone can discard this session.")
+        if(session.status !in listOf(SessionEntity.ACTIVE,SessionEntity.COMPLETED,SessionEntity.CANCELLED)) throw WorkoutFailure("This session cannot be discarded in its current state.")
+        val pending=dao.sessionOutbox(id)
+        val mayBeRemote=session.syncState=="Synced" || pending.any{it.attempts>0}
+        pending.forEach{dao.deleteOutbox(it.operationId)}
+        val revision=session.revision+1
+        dao.putDeletion(SyncDeletion(session.workbookId,id,revision,writer))
+        if(mayBeRemote) {
+            val tombstone=session.copy(status="Discarded",revision=revision,operationId=newId())
+            enqueueSnapshot(dao,SessionWithExercises(tombstone,emptyList()),deleted=true)
+        }
         dao.deleteSession(id)
+        mayBeRemote
     }
 
     /** A saved slot keeps its ID; edits and double taps cannot create extra sets. */

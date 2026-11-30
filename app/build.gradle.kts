@@ -11,10 +11,11 @@ android {
         applicationId = "uk.co.pstesting.tracker"
         minSdk = 28
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.3.1-et3a"
+        versionCode = 6
+        versionName = "0.4.0-et4"
     }
     sourceSets.getByName("test").resources.srcDir("$projectDir/schemas")
+    sourceSets.getByName("test").java.srcDir(rootProject.file("test-support"))
     buildFeatures { compose = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
     compileOptions {

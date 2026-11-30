@@ -30,7 +30,7 @@ class SessionRemovalTest {
     private val clock = Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC)
     private fun open() {
         database = Room.databaseBuilder(ApplicationProvider.getApplicationContext<Context>(), TrackerDatabase::class.java, File(directory.root, "actions.db").absolutePath)
-            .addMigrations(TrackerDatabase.MIGRATION_1_2, TrackerDatabase.MIGRATION_2_3, TrackerDatabase.MIGRATION_3_4).allowMainThreadQueries().build()
+            .addMigrations(TrackerDatabase.MIGRATION_1_2, TrackerDatabase.MIGRATION_2_3, TrackerDatabase.MIGRATION_3_4, TrackerDatabase.MIGRATION_4_5).allowMainThreadQueries().build()
         repository = WorkoutRepository(database, clock)
     }
     @Before fun setup(): Unit = runBlocking { open(); repository.replaceCatalogue("example_workbook", listOf(examplePlan(), examplePlan("example_b", 5.0))) }

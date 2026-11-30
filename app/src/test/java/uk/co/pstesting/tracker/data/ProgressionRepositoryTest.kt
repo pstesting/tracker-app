@@ -36,7 +36,7 @@ class ProgressionRepositoryTest {
     private val plan = examplePlan().copy(repetitionMode = TOGETHER)
     private fun open() {
         database = Room.databaseBuilder(ApplicationProvider.getApplicationContext<Context>(), TrackerDatabase::class.java, File(directory.root, "progress.db").absolutePath)
-            .addMigrations(TrackerDatabase.MIGRATION_1_2, TrackerDatabase.MIGRATION_2_3, TrackerDatabase.MIGRATION_3_4).allowMainThreadQueries().build()
+            .addMigrations(TrackerDatabase.MIGRATION_1_2, TrackerDatabase.MIGRATION_2_3, TrackerDatabase.MIGRATION_3_4, TrackerDatabase.MIGRATION_4_5).allowMainThreadQueries().build()
         repository = WorkoutRepository(database, clock)
     }
     @Before fun setup() = open()
@@ -55,7 +55,7 @@ class ProgressionRepositoryTest {
         assertEquals(13.5, exercise.suggestedWeightKg)
         assertEquals(first.session.sessionId, exercise.suggestionSourceSessionId)
         assertTrue(exercise.previousResults.contains("12.5 kg × 12"))
-        assertEquals(SessionEntity.LOCAL_ONLY, repository.sessionDetails(first.session.sessionId)!!.session.syncState)
+        assertEquals("Queued", repository.sessionDetails(first.session.sessionId)!!.session.syncState)
         repository.replaceCatalogue("example_workbook", listOf(plan.copy(startingWeightKg = 99.0, defaultIncreaseKg = 5.0)))
         database.close(); open()
         assertEquals(second.session.sessionId, repository.startSession(plan.personId, plan.workoutId))
