@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -44,17 +46,17 @@ fun ConnectionScreen(model: ConnectionViewModel, onChooseAccount: () -> Unit) {
     ) {
         Text("Google Sheets", style = MaterialTheme.typography.headlineLarge)
         Text("One account and spreadsheet for everyone training on this phone.")
-        Card(Modifier.fillMaxWidth()) {
+        Surface(Modifier.fillMaxWidth(), color = TrackerColours.card, shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, TrackerColours.line)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Google account", style = MaterialTheme.typography.titleMedium)
                 Text(model.accountChoice.ifBlank { "Choose the account with access to the workout spreadsheet." })
-                OutlinedButton(onClick = onChooseAccount, enabled = !model.busy) {
-                    Text(if (model.accountChoice.isBlank()) "Choose Google account" else "Switch account")
-                }
+                WorkoutButton(if (model.accountChoice.isBlank()) "Choose Google account" else "Switch account", onChooseAccount, Modifier.fillMaxWidth(), enabled = !model.busy)
                 if (model.accountChoice.isNotBlank()) TextButton(onClick = { model.chooseForSettings(null) }, enabled = !model.busy) { Text("Disconnect account") }
             }
         }
-        Card(Modifier.fillMaxWidth()) {
+        Surface(Modifier.fillMaxWidth(), color = TrackerColours.card, shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, TrackerColours.line)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Workout spreadsheet", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(value = sheet, onValueChange = { sheet = it }, singleLine = true,
@@ -64,11 +66,12 @@ fun ConnectionScreen(model: ConnectionViewModel, onChooseAccount: () -> Unit) {
                 if (sheet.isNotBlank()) TextButton(onClick = { sheet = "" }, enabled = !model.busy) { Text("Remove spreadsheet") }
             }
         }
-        Button(onClick = { model.saveConnection(sheet); sheet = model.workbook }, enabled = !model.busy && changed && !invalid, modifier = Modifier.fillMaxWidth()) { Text("Save settings") }
+        WorkoutButton("Save settings", { model.saveConnection(sheet); sheet = model.workbook }, Modifier.fillMaxWidth(), enabled = !model.busy && changed && !invalid, primary = true)
         Text("Google requests access to view and edit spreadsheets when you use an online action.", style = MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         Text("Workout plans and sync", style = MaterialTheme.typography.titleLarge)
         Button(
+            shape = RoundedCornerShape(10.dp),
             onClick = { model.request(CheckAction.REFRESH) },
             enabled = ready,
         ) {
@@ -78,6 +81,7 @@ fun ConnectionScreen(model: ConnectionViewModel, onChooseAccount: () -> Unit) {
             "${model.pendingUploads} changes waiting to sync. Each stays with its original workbook."
         )
         Button(
+            shape = RoundedCornerShape(10.dp),
             onClick = {
                 if (model.syncConfigured) model.request(CheckAction.SYNC) else confirmSync = true
             },
@@ -100,6 +104,7 @@ fun ConnectionScreen(model: ConnectionViewModel, onChooseAccount: () -> Unit) {
             "Closed sessions upload while the app is open and online. Active workouts stay on their recording phone. Sync before starting on the other phone to get its latest history."
         )
         OutlinedButton(
+            shape = RoundedCornerShape(10.dp),
             onClick = { confirmIds = true },
             enabled = ready,
         ) {
@@ -120,12 +125,14 @@ fun ConnectionScreen(model: ConnectionViewModel, onChooseAccount: () -> Unit) {
             "Use the test workbook for the temporary write check. Refreshing workouts only reads the plan."
         )
         OutlinedButton(
+            shape = RoundedCornerShape(10.dp),
             onClick = { model.request(CheckAction.READ) },
             enabled = ready,
         ) {
             Text("Check read access")
         }
         OutlinedButton(
+            shape = RoundedCornerShape(10.dp),
             onClick = { confirmWrite = true },
             enabled =
                 ready &&
@@ -138,6 +145,7 @@ fun ConnectionScreen(model: ConnectionViewModel, onChooseAccount: () -> Unit) {
             Text("An earlier temporary-tab check needs attention: ${model.pending?.title}")
             Text("Recovery uses the workbook from that check, even if the link above has changed.")
             OutlinedButton(
+            shape = RoundedCornerShape(10.dp),
                 onClick = { model.request(CheckAction.RECOVER) },
                 enabled = !changed && !model.busy && model.accountName != null,
             ) {

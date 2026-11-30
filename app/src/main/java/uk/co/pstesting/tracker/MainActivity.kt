@@ -9,7 +9,12 @@ import androidx.activity.viewModels
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import uk.co.pstesting.tracker.ui.TrackerTheme
+import uk.co.pstesting.tracker.ui.TrackerHeader
+import uk.co.pstesting.tracker.ui.TrackerNavigation
+import uk.co.pstesting.tracker.ui.TrackerColours
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,12 +62,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xffaab9ff), onPrimary = Color(0xff131a36), secondary = Color(0xff8de2bc),
-                background = Color(0xff12151b), surface = Color(0xff12151b), surfaceVariant = Color(0xff202631),
-                onSurface = Color(0xfff4f5fa), onSurfaceVariant = Color(0xffb5becd), outline = Color(0xff535e72),
-                error = Color(0xffffb1ae)
-            )) {
+            TrackerTheme {
                 var settings by rememberSaveable { mutableStateOf("") }
                 var history by rememberSaveable { mutableStateOf(false) }
                 val home by workouts.home.collectAsStateWithLifecycle()
@@ -73,29 +73,40 @@ class MainActivity : ComponentActivity() {
                 val openConnection = { connection.chooseForSettings(connection.accountName); settings = "sheets" }
                 val backSettings = { settings = if (settings == "sheets") "settings" else "" }
                 BackHandler(enabled = settings.isNotEmpty(), onBack = backSettings)
-                Scaffold { insets ->
+                val notifications = remember { SnackbarHostState() }
+                val notice = workouts.message
+                LaunchedEffect(notice, selectedId, settings) {
+                    if (notice.isNotBlank() && selectedId == null && settings.isEmpty()) {
+                        notifications.showSnackbar(notice, withDismissAction = true, duration = SnackbarDuration.Short)
+                        workouts.clearMessage(notice)
+                    }
+                }
+                Scaffold(snackbarHost = { SnackbarHost(notifications) }) { insets ->
                     Column(Modifier.fillMaxSize().padding(insets).imePadding()) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            if (settings.isNotEmpty()) TextButton(onClick = backSettings) {
-                                Text(if (settings == "sheets") "‹  Settings" else "‹  Back")
-                            } else {
-                                if (session != null) TextButton(enabled = !workouts.busy, onClick = {
-                                    if (workouts.selectedExerciseId != null) workouts.openExercise(null)
-                                    else if (session.session.status == uk.co.pstesting.tracker.data.SessionEntity.ACTIVE)
-                                        workouts.saveAndClose(session.session.sessionId, workouts.notesFor(session.session.sessionId, session.session.notes))
-                                    else workouts.openSession(null)
-                                }) { Text(if (workouts.selectedExerciseId == null) "‹  Workouts" else "‹  Workout") }
-                                else Text("Exercise Tracker", style = MaterialTheme.typography.titleMedium)
-                                Spacer(Modifier.weight(1f))
-                                TextButton(onClick = { settings = "settings" }) { Text("Settings") }
-                            }
+                        val backLabel = when {
+                            settings == "sheets" -> "Settings"
+                            settings.isNotEmpty() -> "Back"
+                            session == null -> null
+                            workouts.selectedExerciseId != null -> "Workout"
+                            history -> "History"
+                            else -> "Workouts"
                         }
-                        HorizontalDivider()
+                        TrackerHeader(backLabel, settings.isNotEmpty() || !workouts.busy, onBack = {
+                            when {
+                                settings.isNotEmpty() -> backSettings()
+                                workouts.selectedExerciseId != null -> workouts.openExercise(null)
+                                session?.session?.status == uk.co.pstesting.tracker.data.SessionEntity.ACTIVE ->
+                                    workouts.saveAndClose(session.session.sessionId, workouts.notesFor(session.session.sessionId, session.session.notes))
+                                else -> workouts.openSession(null)
+                            }
+                        }, onSettings = if (settings.isEmpty()) ({ settings = "settings" }) else null)
                         when {
                             settings == "settings" -> Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("Settings", style = MaterialTheme.typography.headlineLarge)
-                                OutlinedButton(onClick = openConnection, modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth().padding(6.dp)) {
+                                Surface(onClick = openConnection, modifier = Modifier.fillMaxWidth(), color = TrackerColours.card,
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, TrackerColours.line)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                         Text("Google Sheets", style = MaterialTheme.typography.titleMedium)
                                         Text(connection.accountName ?: "Choose Google account", style = MaterialTheme.typography.bodySmall)
                                         Text(if (connection.workbook.isBlank()) "No spreadsheet assigned" else "Spreadsheet assigned", style = MaterialTheme.typography.bodySmall)
@@ -117,14 +128,10 @@ class MainActivity : ComponentActivity() {
                             }
                             else -> {
                                 Box(Modifier.weight(1f)) {
-                                    WorkoutHomeScreen(home, workouts.busy, workouts.message, openConnection, workouts::selectPerson,
+                                    WorkoutHomeScreen(home, workouts.busy, openConnection, workouts::selectPerson,
                                         workouts::startSession, workouts::openSession, workouts::startTogether, history)
                                 }
-                                HorizontalDivider()
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                    FilterChip(selected = !history, onClick = { history = false }, label = { Text("Workouts") })
-                                    FilterChip(selected = history, onClick = { history = true }, label = { Text("History") })
-                                }
+                                TrackerNavigation(history) { history = it }
                             }
                         }
                     }

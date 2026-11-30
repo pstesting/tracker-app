@@ -195,6 +195,10 @@ class WorkoutViewModel internal constructor(app: Application, private val savedS
     var message by mutableStateOf("")
         private set
 
+    fun clearMessage(displayed: String) {
+        if (message == displayed) message = ""
+    }
+
     fun selectPerson(id: String) = perform { repository.selectPerson(id) }
     fun openSession(id: String?) {
         if (id in discardedSessions) { message = "That session has been discarded."; return }

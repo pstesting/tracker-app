@@ -74,9 +74,9 @@ class SessionActionsTest {
         var opened: String? = null
         val cancelled = session(status = SessionEntity.CANCELLED)
         val home = WorkoutHome(people = listOf(PersonEntity("example_a", "Example A", true)), sessions = listOf(cancelled), selectedPersonId = "example_a", loading = false)
-        compose.setContent { MaterialTheme { WorkoutHomeScreen(home, false, "", {}, {}, { _, _ -> }, { opened = it }, { _, _, _, _ -> }, history = true) } }
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Review cancelled session"))
-        compose.onNodeWithText("Review cancelled session").performClick()
+        compose.setContent { MaterialTheme { WorkoutHomeScreen(home, false, {}, {}, { _, _ -> }, { opened = it }, { _, _, _, _ -> }, history = true) } }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Review cancelled session"))
+        compose.onNodeWithContentDescription("Review cancelled session").performClick()
         compose.runOnIdle { assertEquals("example_session", opened) }
         compose.onNodeWithText("Resume session").assertDoesNotExist()
     }

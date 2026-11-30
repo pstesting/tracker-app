@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,11 +22,10 @@ internal fun SessionActions(session: SessionEntity, notes: String, busy: Boolean
     if ((session.syncState != SessionEntity.LOCAL_ONLY && !(session.status != SessionEntity.ACTIVE && session.syncState in listOf("Queued","Synced"))) || session.status !in listOf(SessionEntity.ACTIVE, SessionEntity.COMPLETED, SessionEntity.CANCELLED)) return
     var action by rememberSaveable(session.sessionId) { mutableStateOf<String?>(null) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (session.status == SessionEntity.ACTIVE) OutlinedButton(onClick = { action = "cancel" }, enabled = !busy,
-            modifier = Modifier.weight(1f)) { Text("Cancel workout") }
-        OutlinedButton(onClick = { action = "discard" }, enabled = !busy, modifier = Modifier.weight(1f)) {
-            Text("Discard workout", color = MaterialTheme.colorScheme.error)
-        }
+        if (session.status == SessionEntity.ACTIVE) WorkoutButton("Cancel workout", { action = "cancel" },
+            Modifier.weight(1f), enabled = !busy, detail = "Keep in history")
+        WorkoutButton("Discard workout", { action = "discard" }, Modifier.weight(1f), enabled = !busy,
+            detail = "Remove session", destructive = true)
     }
     val selected = action ?: return
     val cancelling = selected == "cancel"

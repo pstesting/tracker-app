@@ -2,8 +2,18 @@ package uk.co.pstesting.tracker.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.RadioButton
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import uk.co.pstesting.tracker.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uk.co.pstesting.tracker.WorkoutViewModel
 import androidx.compose.foundation.layout.Arrangement
@@ -15,14 +25,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,7 +62,7 @@ internal fun load(plan: WorkoutAssignment): String {
 }
 
 @Composable
-fun WorkoutHomeScreen(home: WorkoutHome, busy: Boolean, message: String, onConnect: () -> Unit,
+fun WorkoutHomeScreen(home: WorkoutHome, busy: Boolean, onConnect: () -> Unit,
     onSelectPerson: (String) -> Unit, onStart: (String, String) -> Unit, onOpenSession: (String) -> Unit,
     onTogether: (String, String, String, String) -> Unit, history: Boolean = false) {
     var togetherWorkout by rememberSaveable { mutableStateOf<String?>(null) }
@@ -67,15 +73,12 @@ fun WorkoutHomeScreen(home: WorkoutHome, busy: Boolean, message: String, onConne
     var preferred by rememberSaveable(person?.personId) { mutableStateOf<String?>(null) }
     val selected = active.firstOrNull()?.workoutId ?: preferred?.takeIf { it in workouts } ?: workouts.keys.firstOrNull()
     Column(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Text(if (history) "History" else "Workouts", style = MaterialTheme.typography.headlineLarge) }
             if (home.loading || busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            if (message.isNotBlank()) item { Text(message, style = MaterialTheme.typography.bodySmall) }
             if (home.people.isNotEmpty()) item {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    home.people.forEach { p -> FilterChip(selected = p.personId == person?.personId,
-                        onClick = { onSelectPerson(p.personId) }, enabled = !busy, label = { Text(p.name) }) }
-                }
+                Spacer(Modifier.height(12.dp))
+                ParticipantSelector(home.people, person, !busy, { it.name }) { onSelectPerson(it.personId) }
             }
             if (history) {
                 val closed = sessions.filter { it.status != SessionEntity.ACTIVE }
@@ -84,41 +87,55 @@ fun WorkoutHomeScreen(home: WorkoutHome, busy: Boolean, message: String, onConne
                     SessionCard(visit, if (visit.status == SessionEntity.CANCELLED) "Review cancelled session" else "View session", busy) { onOpenSession(visit.sessionId) }
                 }
             } else if (!home.loading && home.catalogue == null && active.isEmpty()) item {
-                Card { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(Modifier.fillMaxWidth(), color = TrackerColours.card, shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, TrackerColours.line)) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Set up your workouts", style = MaterialTheme.typography.titleLarge)
                     Text("Choose your spreadsheet and refresh the workout plan to use it offline.")
-                    Button(onClick = onConnect) { Text("Set up Google Sheets") }
+                    WorkoutButton("Set up Google Sheets", onConnect, Modifier.fillMaxWidth(), primary = true)
                 } }
             } else if (active.isNotEmpty()) {
                 item { Text("In progress", style = MaterialTheme.typography.titleLarge) }
                 items(active, key = { it.sessionId }) { visit ->
-                    Text(visit.workoutName, style = MaterialTheme.typography.titleMedium)
-                    Text("Started ${stamp(visit.startedAt)}", style = MaterialTheme.typography.bodySmall)
+                    Surface(Modifier.fillMaxWidth(), color = TrackerColours.selected, shape = RoundedCornerShape(10.dp)) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(visit.workoutName, style = MaterialTheme.typography.titleMedium)
+                            Text("Started ${stamp(visit.startedAt)}", color = TrackerColours.muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             } else if (person != null) {
-                item { Text("Choose a workout", style = MaterialTheme.typography.titleLarge) }
+                item { Text("Choose a workout", modifier = Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleLarge) }
                 if (workouts.isEmpty()) item { Text("No active workouts for ${person.name}. Refresh the plan in Settings after updating Sheets.") }
                 items(workouts.entries.toList(), key = { it.key }) { (id, plans) ->
-                    Card(Modifier.fillMaxWidth().selectable(selected == id, enabled = !busy,
-                        role = androidx.compose.ui.semantics.Role.RadioButton, onClick = { preferred = id })) {
-                        Row(Modifier.padding(14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            RadioButton(selected = id == selected, onClick = null)
-                            Column {
+                    val chosen = selected == id
+                    Surface(modifier = Modifier.fillMaxWidth().selectable(chosen, enabled = !busy,
+                        role = androidx.compose.ui.semantics.Role.RadioButton, onClick = { preferred = id }),
+                        shape = RoundedCornerShape(10.dp), color = if (chosen) TrackerColours.selected else TrackerColours.card,
+                        border = BorderStroke(1.dp, if (chosen) TrackerColours.selectedBorder else TrackerColours.line)) {
+                        Row(Modifier.heightIn(min = 69.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.size(20.dp).border(2.dp, if (chosen) TrackerColours.accent else TrackerColours.muted, CircleShape),
+                                contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                if (chosen) Spacer(Modifier.size(8.dp).background(TrackerColours.accent, CircleShape))
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(plans.first().workoutName, style = MaterialTheme.typography.titleMedium)
                                 val pairs = plans.map { it.pair }.filter { it.isNotBlank() }.distinct().size
-                                Text("${plans.size} exercises" + if (pairs > 0) " · $pairs pairs" else "", style = MaterialTheme.typography.bodySmall)
+                                Text("${plans.size} exercises" + if (pairs > 0) " · $pairs pairs" else "",
+                                    color = TrackerColours.muted, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                 }
             }
         }
-        if (!history && selected != null && person != null) Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        if (!history && selected != null && person != null) ActionFooter {
             val visit = active.firstOrNull()
             if (selected in workouts && home.people.count { it.inCurrentPlan } > 1 && visit?.trainingGroupId == null)
-                OutlinedButton(onClick = { togetherWorkout = selected }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Train together") }
-            Button(onClick = { if (visit != null) onOpenSession(visit.sessionId) else onStart(person.personId, selected) },
-                enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (visit != null) "Resume ${person.name}’s workout" else "Start ${person.name}’s workout") }
+                WorkoutButton("Train together", { togetherWorkout = selected }, Modifier.fillMaxWidth(), enabled = !busy, icon = R.drawable.tracker_people)
+            WorkoutButton(if (visit != null) "Resume ${person.name}’s workout" else "Start ${person.name}’s workout",
+                { if (visit != null) onOpenSession(visit.sessionId) else onStart(person.personId, selected) },
+                Modifier.fillMaxWidth(), enabled = !busy, primary = true)
         }
     }
     togetherWorkout?.let { workoutId ->
@@ -140,12 +157,18 @@ fun WorkoutHomeScreen(home: WorkoutHome, busy: Boolean, message: String, onConne
 
 @Composable
 private fun SessionCard(session: SessionEntity, action: String, busy: Boolean, onOpen: () -> Unit) {
-    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("${session.personName} · ${session.workoutName}", style = MaterialTheme.typography.titleMedium)
-        Text(stamp(session.startedAt))
-        Text("${session.status} · ${session.syncState}", style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = onOpen, enabled = !busy) { Text(action) }
-    } }
+    Surface(onClick = onOpen, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp), color = TrackerColours.card, border = BorderStroke(1.dp, TrackerColours.line)) {
+        Row(Modifier.padding(14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(session.workoutName, style = MaterialTheme.typography.titleMedium)
+                Text("${session.personName} · ${session.status} · ${stamp(session.startedAt)}", style = MaterialTheme.typography.bodySmall, color = TrackerColours.muted)
+                Text(session.syncState, style = MaterialTheme.typography.bodySmall, color = TrackerColours.muted)
+            }
+            TrackerIcon(R.drawable.tracker_next, action, tint = TrackerColours.muted)
+        }
+    }
 }
 
 @Composable
@@ -188,12 +211,11 @@ fun SessionScreen(details: SessionWithExercises, partners: List<SessionEntity>, 
                 else if (session.notes.isNotBlank()) Text(session.notes)
             }
         }
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+        if (active || canDiscard) ActionFooter {
             if (active) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { finish = "one" }, enabled = !busy, modifier = Modifier.weight(1f)) {
-                    Text(if (other == null) "Finish workout" else "Finish for ${session.personName}")
-                }
-                if (other != null) OutlinedButton(onClick = { finish = "both" }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Finish both") }
+                WorkoutButton(if (other == null) "Finish workout" else "Finish for ${session.personName}",
+                    { finish = "one" }, Modifier.weight(1f), enabled = !busy, primary = true)
+                if (other != null) WorkoutButton("Finish both", { finish = "both" }, Modifier.weight(1f), enabled = !busy)
             }
             if (canDiscard) SessionActions(session, notes, busy, model::cancelSession, model::discardSession)
         }
@@ -225,10 +247,9 @@ fun SessionScreen(details: SessionWithExercises, partners: List<SessionEntity>, 
 @Composable
 internal fun TrainingParticipants(session: SessionEntity, partners: List<SessionEntity>, busy: Boolean, onSwitch: (String) -> Unit) {
     if (partners.size > 1) {
-        Text("Training together · recording for ${session.personName}", style = MaterialTheme.typography.titleMedium)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            partners.forEach { p -> FilterChip(selected = p.sessionId == session.sessionId, onClick = { onSwitch(p.sessionId) },
-                enabled = !busy, label = { Text("${p.personName} · ${p.status}") }) }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Text("Training together · recording for ${session.personName}", color = TrackerColours.muted, style = MaterialTheme.typography.bodySmall)
+            ParticipantSelector(partners, partners.find { it.sessionId == session.sessionId }, !busy, { "${it.personName} · ${it.status}" }) { onSwitch(it.sessionId) }
         }
     }
 }
