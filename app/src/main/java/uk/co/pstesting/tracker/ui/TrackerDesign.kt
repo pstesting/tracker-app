@@ -52,7 +52,7 @@ private val trackerType = Typography(
     bodyLarge = type(16, 23, FontWeight.Normal),
     bodyMedium = type(14, 20, FontWeight.Normal),
     bodySmall = type(13, 18, FontWeight.Normal),
-    labelLarge = type(15, 19, FontWeight.SemiBold, -0.2),
+    labelLarge = type(16, 20, FontWeight.SemiBold, -0.3),
     labelMedium = type(13, 17, FontWeight.SemiBold),
     labelSmall = type(12, 16, FontWeight.Medium)
 )
@@ -108,7 +108,7 @@ internal fun TrackerNavigation(history: Boolean, onSelect: (Boolean) -> Unit) {
                 .heightIn(min = 48.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                 TrackerIcon(if (tab) R.drawable.tracker_book else R.drawable.tracker_gym, modifier = Modifier.size(18.dp), tint = colour)
-                Text(if (tab) "History" else "Workouts", color = colour, style = MaterialTheme.typography.labelMedium)
+                Text(if (tab) "History" else "Workouts", color = colour, style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp))
             }
         }
     }

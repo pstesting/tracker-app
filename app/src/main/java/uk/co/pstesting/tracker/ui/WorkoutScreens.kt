@@ -111,6 +111,7 @@ fun WorkoutHomeScreen(home: WorkoutHome, busy: Boolean, onConnect: () -> Unit,
                     Surface(modifier = Modifier.fillMaxWidth().selectable(chosen, enabled = !busy,
                         role = androidx.compose.ui.semantics.Role.RadioButton, onClick = { preferred = id }),
                         shape = RoundedCornerShape(10.dp), color = if (chosen) TrackerColours.selected else TrackerColours.card,
+                        contentColor = TrackerColours.ink,
                         border = BorderStroke(1.dp, if (chosen) TrackerColours.selectedBorder else TrackerColours.line)) {
                         Row(Modifier.heightIn(min = 69.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

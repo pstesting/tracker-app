@@ -78,6 +78,12 @@ class WorkoutAppearanceTest {
             val bounds = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
             return image.getPixel((bounds.right - 12).toInt(), bounds.center.y.toInt())
         }
+        val left = compose.onNodeWithText("Alex").fetchSemanticsNode().boundsInRoot
+        val right = compose.onNodeWithText("Sam").fetchSemanticsNode().boundsInRoot
+        assertEquals(left.right, right.left)
+        assertEquals(left.width, right.width)
+        assertEquals(compose.onNodeWithText("Lower body").fetchSemanticsNode().boundsInRoot.width, left.width + right.width)
+
         val selected = 0xff282f49.toInt()
         val unselected = 0xff1c212b.toInt()
         assertEquals(selected, fill("Lower body", screen))
