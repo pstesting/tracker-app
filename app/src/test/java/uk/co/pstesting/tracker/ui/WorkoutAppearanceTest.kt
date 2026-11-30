@@ -1,17 +1,18 @@
 package uk.co.pstesting.tracker.ui
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import java.io.File
 import kotlin.test.assertEquals
@@ -45,7 +46,10 @@ class WorkoutAppearanceTest {
         }
         val catalogue = CatalogueWithPlans(CatalogueEntity(workbookId = "sample", revisionId = "1", refreshedAt = 1), plans)
         val home = WorkoutHome(people = people, selectedPersonId = "a", catalogue = catalogue, loading = false)
+        lateinit var composeView: View
         compose.setContent {
+            val view = LocalView.current
+            SideEffect { composeView = view }
             TrackerTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Column {
@@ -58,7 +62,13 @@ class WorkoutAppearanceTest {
                 }
             }
         }
-        val screen = compose.onRoot().captureToImage().asAndroidBitmap()
+        // Draw the native view directly. A Robolectric window has no device compositor.
+        fun render(): Bitmap = compose.runOnIdle {
+            Bitmap.createBitmap(composeView.width, composeView.height, Bitmap.Config.ARGB_8888).also {
+                composeView.draw(Canvas(it))
+            }
+        }
+        val screen = render()
         val output = File("build/reports/tests/workout-appearance/workout-picker.png")
         output.parentFile.mkdirs()
         output.outputStream().use { stream -> check(screen.compress(Bitmap.CompressFormat.PNG, 100, stream)) }
@@ -77,7 +87,7 @@ class WorkoutAppearanceTest {
 
         compose.onNodeWithText("Upper body").performClick().assertIsSelected()
         compose.mainClock.advanceTimeBy(1_000)
-        val changed = compose.onRoot().captureToImage().asAndroidBitmap()
+        val changed = render()
         assertEquals(unselected, fill("Lower body", changed))
         assertEquals(selected, fill("Upper body", changed))
     }
