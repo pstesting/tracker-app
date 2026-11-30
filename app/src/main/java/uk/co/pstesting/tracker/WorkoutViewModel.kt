@@ -56,6 +56,7 @@ class WorkoutViewModel internal constructor(app: Application, private val savedS
     private val unsavedWeights = mutableSetOf<String>()
 
     fun workingWeight(exercise: SessionExerciseEntity, rows: List<SetResultEntity>): String {
+        if (exercise.plan.weightBasis == "Bodyweight") return "0"
         weightEdits[exercise.sessionExerciseId]?.let { return it }
         val weights = rows.filter { it.setType == WORKING }.map { it.weightKg }.distinct()
         if (weights.isEmpty()) return kgText(exercise.suggestedWeightKg ?: exercise.plan.startingWeightKg)

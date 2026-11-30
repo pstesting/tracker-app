@@ -50,6 +50,31 @@ class WorkoutEntryViewModelTest {
             Thread.sleep(5)
         } while (true)
     }
+    @Test fun `resumed bodyweight set with blank saved load completes at zero when reps are entered`(): Unit = runBlocking {
+        val plan = examplePlan("bodyweight_participant", weight = 0.0).copy(weightBasis = "Bodyweight",
+            equipment = "Bodyweight", repetitionMode = "Together", progression = "Manual")
+        repository.replaceCatalogue("example_workbook", listOf(plan))
+        val visit = repository.startSession(plan.personId, plan.workoutId)
+        val exercise = repository.sessionDetails(visit)!!.exercises.single()
+        val id = exercise.sessionExerciseId
+        repository.saveSet(id, 1, TOGETHER, SetInput(null, 4, "Previous note"), false)
+        model.openSession(visit)
+        val original = database.trackerDao().sets(id).single()
+        assertNull(original.weightKg)
+        assertEquals(DRAFT, original.status)
+        val kg = model.workingWeight(exercise, listOf(original))
+        assertEquals("0", kg)
+        val draft = model.setDraft(id, 1, TOGETHER, original, 0.0)
+        model.changeSet(id, 1, TOGETHER, draft.copy(weight = kg, reps = "9"), bodyweight = true, autoComplete = true)
+        awaitWrites()
+        val saved = database.trackerDao().sets(id).single()
+        assertEquals(original.setId, saved.setId)
+        assertEquals(0.0, saved.weightKg)
+        assertEquals(9, saved.reps)
+        assertEquals(COMPLETED, saved.status)
+        assertEquals("Previous note", saved.notes)
+    }
+
     @Test fun `shared load and inline reps survive finishing both with separate notes`(): Unit = runBlocking {
         val a = repository.sessionDetails(ids[0])!!.exercises.single().sessionExerciseId
         val b = repository.sessionDetails(ids[1])!!.exercises.single().sessionExerciseId
