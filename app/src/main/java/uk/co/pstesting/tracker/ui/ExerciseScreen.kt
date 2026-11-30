@@ -13,15 +13,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import uk.co.pstesting.tracker.SetDraft
+import uk.co.pstesting.tracker.WorkoutViewModel
 import uk.co.pstesting.tracker.data.*
 import uk.co.pstesting.tracker.workout.*
-import java.math.BigDecimal
 
 @Composable
 fun ExerciseScreen(details: SessionWithExercises, exerciseId: String, busy: Boolean, message: String,
     partners: List<SessionEntity>, onSwitch: (String) -> Unit, onBack: () -> Unit,
-    model: uk.co.pstesting.tracker.WorkoutViewModel) {
+    model: WorkoutViewModel) {
     val exercise = details.exercises.find { it.sessionExerciseId == exerciseId }
     if (exercise == null) { TextButton(onClick = onBack) { Text("Back to exercises") }; return }
     val session = details.session

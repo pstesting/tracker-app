@@ -134,11 +134,16 @@ class ConnectionViewModel(
             status = e.message.orEmpty()
             return
         }
-        if (accountName.orEmpty() != accountChoice || (syncEnabled && id != syncWorkbook)) pauseSync()
-        updateWorkbook(id)
-        accountName = accountChoice.ifBlank { null }
-        state["account"] = accountName
-        preferences.edit().putString("account", accountName).apply()
+        val pause = accountName.orEmpty() != accountChoice || (syncEnabled && id != syncWorkbook)
+        val account = accountChoice.takeIf { it.isNotBlank() }
+        val edit = preferences.edit().putString("workbook", id).putString("account", account)
+        if (pause) edit.putBoolean("sync_enabled", false)
+        edit.apply()
+        if (pause) syncEnabled = false
+        workbook = id
+        state["workbook"] = id
+        accountName = account
+        state["account"] = account
         status = "Google Sheets settings saved on this phone."
     }
 

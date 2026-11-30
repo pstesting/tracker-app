@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -28,7 +27,7 @@ internal fun SessionActions(session: SessionEntity, notes: String, busy: Boolean
         if (session.status == SessionEntity.ACTIVE) OutlinedButton(onClick = { action = "cancel" }, enabled = !busy,
             modifier = Modifier.weight(1f)) { Text("Cancel workout") }
         OutlinedButton(onClick = { action = "discard" }, enabled = !busy, modifier = Modifier.weight(1f)) {
-            Text("Discard session", color = MaterialTheme.colorScheme.error)
+            Text("Discard workout", color = MaterialTheme.colorScheme.error)
         }
     }
     val selected = action ?: return

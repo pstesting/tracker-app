@@ -81,7 +81,7 @@ internal fun EntryField(label: String, description: String, value: String, enabl
         Text(label, style = MaterialTheme.typography.labelSmall)
         androidx.compose.foundation.text.BasicTextField(value, onChange,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = description },
-            enabled = enabled, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+            enabled = enabled, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = androidx.compose.ui.text.input.ImeAction.Next),
             textStyle = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center),
             cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),

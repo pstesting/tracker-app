@@ -168,6 +168,9 @@ fun SessionScreen(details: SessionWithExercises, partners: List<SessionEntity>, 
                 Text("${session.personName} · ${stamp(session.startedAt)}", style = MaterialTheme.typography.bodyMedium)
                 Text("${session.status} · ${session.syncState}", style = MaterialTheme.typography.bodySmall)
                 val done = details.exercises.count { it.status == COMPLETED }
+                if (details.exercises.isNotEmpty()) LinearProgressIndicator(
+                    progress = { done.toFloat() / details.exercises.size }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.secondary)
                 Text("$done of ${details.exercises.size} exercises complete")
             }
             val entries = details.exerciseResults.sortedBy { it.exercise.plan.plannedOrder }

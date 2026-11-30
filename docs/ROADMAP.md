@@ -1,13 +1,13 @@
 # Remaining exercise tracker work
 
-ET-0 through ET-3a are accepted and merged. ET-4 delivers synchronisation and shared history; phone acceptance is pending. The working gym flow remains the basis for later UI changes.
+ET-0 through ET-3a are accepted and merged. ET-4 delivers synchronisation and shared history; phone acceptance is pending. The Android UI implements the reviewed dark-mode workout design.
 
 | Phase | Scope |
 | --- | --- |
 | ET-3 | Previous actual results, 3 × 12 progression, configurable future increase, manual/fractional weight controls |
 | ET-3a | Cancel an active workout and discard an unwanted session from the app without editing Sheets |
 | ET-4 | Upload outbox, retry/reconciliation, shared history, workbook ID refresh and review views |
-| UI phase | Dedicated layout and interaction changes; detailed scope and placement to be agreed |
+| UI phase | Dark workout and history screens, inline entry, shared finish and Google Sheets settings |
 | ET-5 | Gym trial on both phones, offline recording and one-phone sessions |
 
 ## Cancel and discard
@@ -18,4 +18,4 @@ ET-3a distinguishes cancellation from finishing, explains retention/removal, con
 
 ## UI phase
 
-A separate phase is reserved for the user's UI changes. Do not infer a redesign from the functional increments. Keep the data model, durable recording and progression independently tested so the presentation can be changed without changing recorded results.
+The workout screen uses one working weight per exercise and individual rep fields for each set and side. Shared visits can finish independently or together. Verify the layout, numeric keyboard and account picker during the ET-5 gym trial on both phones.
