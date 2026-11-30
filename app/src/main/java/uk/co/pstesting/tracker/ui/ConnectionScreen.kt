@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -18,6 +19,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import uk.co.pstesting.tracker.sheets.spreadsheetId
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -31,31 +34,43 @@ fun ConnectionScreen(model: ConnectionViewModel, onChooseAccount: () -> Unit) {
     var confirmClear by remember { mutableStateOf(false) }
     var confirmSync by remember { mutableStateOf(false) }
     var confirmIds by remember { mutableStateOf(false) }
+    var sheet by rememberSaveable(model.workbook) { mutableStateOf(model.workbook) }
+    val invalid = sheet.isNotBlank() && runCatching { spreadsheetId(sheet) }.isFailure
+    val changed = sheet.trim() != model.workbook || model.accountChoice != model.accountName.orEmpty()
+    val ready = !changed && !model.busy && model.accountName != null && model.workbook.isNotBlank()
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Google Sheets connection", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "Refresh both people's workout plans while online, then use Workouts without a connection."
-        )
-        Text(
-            "Google will ask to view and edit spreadsheets your selected account can access. Choose the account with access to this workbook."
-        )
-        OutlinedTextField(
-            value = model.workbook,
-            onValueChange = model::updateWorkbook,
-            label = { Text("Workbook link or ID") },
-            enabled = !model.busy,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Text(model.accountName?.let { "Google account: $it" } ?: "No Google account selected")
-        OutlinedButton(onClick = onChooseAccount, enabled = !model.busy) {
-            Text("Choose Google account")
+        Text("Google Sheets", style = MaterialTheme.typography.headlineLarge)
+        Text("One account and spreadsheet for everyone training on this phone.")
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Google account", style = MaterialTheme.typography.titleMedium)
+                Text(model.accountChoice.ifBlank { "Choose the account with access to the workout spreadsheet." })
+                OutlinedButton(onClick = onChooseAccount, enabled = !model.busy) {
+                    Text(if (model.accountChoice.isBlank()) "Choose Google account" else "Switch account")
+                }
+                if (model.accountChoice.isNotBlank()) TextButton(onClick = { model.chooseForSettings(null) }, enabled = !model.busy) { Text("Disconnect account") }
+            }
         }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Workout spreadsheet", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(value = sheet, onValueChange = { sheet = it }, singleLine = true,
+                    label = { Text("Google Sheets link or ID") }, isError = invalid,
+                    supportingText = if (invalid) ({ Text("Enter a valid spreadsheet link or ID.") }) else null,
+                    enabled = !model.busy, modifier = Modifier.fillMaxWidth())
+                if (sheet.isNotBlank()) TextButton(onClick = { sheet = "" }, enabled = !model.busy) { Text("Remove spreadsheet") }
+            }
+        }
+        Button(onClick = { model.saveConnection(sheet); sheet = model.workbook }, enabled = !model.busy && changed && !invalid, modifier = Modifier.fillMaxWidth()) { Text("Save settings") }
+        Text("Google requests access to view and edit spreadsheets when you use an online action.", style = MaterialTheme.typography.bodySmall)
+        HorizontalDivider()
+        Text("Workout plans and sync", style = MaterialTheme.typography.titleLarge)
         Button(
             onClick = { model.request(CheckAction.REFRESH) },
-            enabled = !model.busy && model.accountName != null,
+            enabled = ready,
         ) {
             Text("Refresh workouts for offline use")
         }
@@ -66,7 +81,7 @@ fun ConnectionScreen(model: ConnectionViewModel, onChooseAccount: () -> Unit) {
             onClick = {
                 if (model.syncConfigured) model.request(CheckAction.SYNC) else confirmSync = true
             },
-            enabled = !model.busy && model.accountName != null,
+            enabled = ready,
         ) {
             Text(
                 if (model.syncConfigured) "Sync now and refresh shared history"
@@ -74,7 +89,7 @@ fun ConnectionScreen(model: ConnectionViewModel, onChooseAccount: () -> Unit) {
             )
         }
         if (model.syncConfigured && !model.syncEnabled)
-            TextButton(onClick = model::resumeSync, enabled = !model.busy) {
+            TextButton(onClick = model::resumeSync, enabled = ready) {
                 Text("Resume automatic sync")
             }
         if (model.syncEnabled && model.syncConfigured)
@@ -86,7 +101,7 @@ fun ConnectionScreen(model: ConnectionViewModel, onChooseAccount: () -> Unit) {
         )
         OutlinedButton(
             onClick = { confirmIds = true },
-            enabled = !model.busy && model.accountName != null,
+            enabled = ready,
         ) {
             Text(
                 if (model.idsPending) "Verify pending workout IDs"
@@ -106,15 +121,14 @@ fun ConnectionScreen(model: ConnectionViewModel, onChooseAccount: () -> Unit) {
         )
         OutlinedButton(
             onClick = { model.request(CheckAction.READ) },
-            enabled = !model.busy && model.accountName != null,
+            enabled = ready,
         ) {
             Text("Check read access")
         }
         OutlinedButton(
             onClick = { confirmWrite = true },
             enabled =
-                !model.busy &&
-                    model.accountName != null &&
+                ready &&
                     model.pending == null &&
                     !model.recoveryBlocked,
         ) {
@@ -125,7 +139,7 @@ fun ConnectionScreen(model: ConnectionViewModel, onChooseAccount: () -> Unit) {
             Text("Recovery uses the workbook from that check, even if the link above has changed.")
             OutlinedButton(
                 onClick = { model.request(CheckAction.RECOVER) },
-                enabled = !model.busy && model.accountName != null,
+                enabled = !changed && !model.busy && model.accountName != null,
             ) {
                 Text("Recover temporary tab")
             }

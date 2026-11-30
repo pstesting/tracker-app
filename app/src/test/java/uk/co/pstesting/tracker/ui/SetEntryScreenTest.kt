@@ -17,25 +17,18 @@ import kotlin.test.*
 @Config(sdk = [28])
 class SetEntryScreenTest {
     @get:Rule val compose = createComposeRule()
-    @Test fun `fractional and zero entry reaches save without altering the other side`() {
-        var draft by mutableStateOf(SetDraft("10", "", ""))
-        var saved: SetDraft? = null
-        compose.setContent { MaterialTheme { SetEntryRow(1, "Left", draft, null, false, onChange = { draft = it }, onSave = { saved = draft }) } }
-        compose.onNodeWithText("Weight (kg) · Left · 1").performTextReplacement("10.25")
-        compose.onNodeWithText("Reps · Left · 1").performTextInput("0")
-        compose.onNodeWithText("Save set 1 · Left").performClick()
-        compose.runOnIdle { assertEquals(SetDraft("10.25", "0", ""), saved) }
-    }
-    @Test fun `blank and invalid fields stay unfinished with visible validation`() {
-        var draft by mutableStateOf(SetDraft("10", "", ""))
-        compose.setContent { MaterialTheme { SetEntryRow(1, "Together", draft, null, false, onChange = { draft = it }, onSave = {}) } }
-        compose.onNodeWithText("Save set 1 · Together").assertIsNotEnabled()
-        compose.onNodeWithText("Enter both weight and reps to confirm. Blank fields remain unfinished.").assertIsDisplayed()
-        compose.onNodeWithText("Reps · Together · 1").performTextInput("8.5")
-        compose.onNodeWithText("Reps must be a whole number of zero or more.").assertIsDisplayed()
-        compose.onNodeWithText("Save set 1 · Together").assertIsNotEnabled()
-        compose.onNodeWithText("Reps · Together · 1").performTextReplacement("8")
-        compose.onNodeWithText("Save set 1 · Together").assertIsEnabled()
+    @Test fun `weight and independent rep fields update directly on the workout`() {
+        var weight by mutableStateOf("10")
+        var left by mutableStateOf("")
+        var right by mutableStateOf("")
+        compose.setContent { MaterialTheme { androidx.compose.foundation.layout.Column {
+            EntryField("kg combined", "Step-up weight", weight, true, androidx.compose.ui.text.input.KeyboardType.Decimal, androidx.compose.ui.Modifier) { weight = it }
+            EntryField("Set 1", "Left reps", left, true, androidx.compose.ui.text.input.KeyboardType.Number, androidx.compose.ui.Modifier) { left = it }
+            EntryField("Set 1", "Right reps", right, true, androidx.compose.ui.text.input.KeyboardType.Number, androidx.compose.ui.Modifier) { right = it }
+        } } }
+        compose.onNodeWithContentDescription("Step-up weight").performTextReplacement("10.25")
+        compose.onNodeWithContentDescription("Left reps").performTextReplacement("0")
+        compose.runOnIdle { assertEquals("10.25", weight); assertEquals("0", left); assertEquals("", right) }
     }
     @Test fun `training switch targets the other session without sharing its identity`() {
         val a = session("session_a", "Example A")

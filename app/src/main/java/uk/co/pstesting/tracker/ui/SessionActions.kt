@@ -1,5 +1,8 @@
 package uk.co.pstesting.tracker.ui
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
@@ -21,10 +24,10 @@ internal fun SessionActions(session: SessionEntity, notes: String, busy: Boolean
     onCancel: (String, String) -> Unit, onDiscard: (String) -> Unit) {
     if ((session.syncState != SessionEntity.LOCAL_ONLY && !(session.status != SessionEntity.ACTIVE && session.syncState in listOf("Queued","Synced"))) || session.status !in listOf(SessionEntity.ACTIVE, SessionEntity.COMPLETED, SessionEntity.CANCELLED)) return
     var action by rememberSaveable(session.sessionId) { mutableStateOf<String?>(null) }
-    Column {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (session.status == SessionEntity.ACTIVE) OutlinedButton(onClick = { action = "cancel" }, enabled = !busy,
-            modifier = Modifier.fillMaxWidth()) { Text("Cancel workout") }
-        TextButton(onClick = { action = "discard" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            modifier = Modifier.weight(1f)) { Text("Cancel workout") }
+        OutlinedButton(onClick = { action = "discard" }, enabled = !busy, modifier = Modifier.weight(1f)) {
             Text("Discard session", color = MaterialTheme.colorScheme.error)
         }
     }

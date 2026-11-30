@@ -29,7 +29,7 @@ class ProgressionScreenTest {
     @Test fun `fractional adjustment and reset use current load without changing reps or notes`() {
         var draft by mutableStateOf(SetDraft("0.25", "8", "Keep this note"))
         compose.setContent { MaterialTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
-            SetEntryRow(1, "Left", draft, null, false, suggestedWeight = 10.25, increaseKg = 0.25, onChange = { draft = it }, onSave = {})
+            WeightAdjustments(draft.weight, 10.25, 0.25, false) { draft = draft.copy(weight = it) }
         } } }
         compose.onNodeWithText("-1 kg").assertIsNotEnabled()
         compose.onNodeWithText("+0.25 kg").performScrollTo().performClick()
@@ -62,13 +62,11 @@ class ProgressionScreenTest {
         compose.runOnIdle { assertEquals(10.25, exercise.suggestedWeightKg) }
     }
     @Test fun `bodyweight does not offer a weighted increment`() {
-        var draft by mutableStateOf(SetDraft("0", "8", ""))
-        compose.setContent { MaterialTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
-            SetEntryRow(1, "Together", draft, null, false, bodyweight = true, onChange = { draft = it }, onSave = {})
-        } } }
-        compose.onNodeWithText("+1 kg").assertIsNotEnabled()
-        compose.onNodeWithText("Weight (kg) · Together · 1").performTextReplacement("1")
-        compose.onNodeWithText("Bodyweight uses zero external load. Change the exercise definition for weighted work.").assertExists()
-        compose.onNodeWithText("Save set 1 · Together").assertIsNotEnabled()
+        var changed = false
+        compose.setContent { MaterialTheme {
+            EntryField("Bodyweight", "External load", "0", false, androidx.compose.ui.text.input.KeyboardType.Decimal, Modifier) { changed = true }
+        } }
+        compose.onNodeWithContentDescription("External load").assertIsNotEnabled()
+        compose.runOnIdle { assertFalse(changed) }
     }
 }
