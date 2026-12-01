@@ -59,6 +59,21 @@ class AuthorizationRotationTest {
     }
     @After fun cleanup() { database.close() }
 
+    @Test fun `saving a connection assigns the chosen account and workbook together`() {
+        model.chooseForSettings("other@example.com")
+        model.saveConnection("https://example.com/spreadsheets/d/invalid_domain")
+        assertEquals("example@example.com", model.accountName)
+        assertEquals("example_workbook_id", model.workbook)
+        model.saveConnection("https://docs.google.com/spreadsheets/d/another_workbook_id/edit#gid=2")
+        assertEquals("other@example.com", model.accountName)
+        assertEquals("another_workbook_id", model.workbook)
+        model.chooseForSettings(null)
+        model.saveConnection(model.workbook)
+        assertNull(model.accountName)
+        assertEquals("another_workbook_id", model.workbook)
+        assertTrue(authorizer.successes.isEmpty())
+    }
+
     @Test fun `rotation while authorize is pending delivers consent to the replacement activity`() {
         val original = ActivityLauncher()
         model.request(CheckAction.READ)

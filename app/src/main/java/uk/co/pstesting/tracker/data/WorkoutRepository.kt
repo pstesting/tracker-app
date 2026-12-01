@@ -110,6 +110,28 @@ class WorkoutRepository(
         enqueueSnapshot(dao, requireNotNull(dao.sessionDetails(id)))
     }
 
+    suspend fun finishTogether(notesBySession: Map<String, String>) = database.withTransaction {
+        if (notesBySession.size != 2) throw WorkoutFailure("Choose two active workouts.")
+        val sessions = notesBySession.keys.map { dao.session(it) ?: throw WorkoutFailure("Workout no longer available.") }
+        val group = sessions.first().trainingGroupId
+        if (group == null || sessions.any { it.trainingGroupId != group || it.status != SessionEntity.ACTIVE } ||
+            dao.sessionsInGroup(group).map { it.sessionId }.toSet() != notesBySession.keys)
+            throw WorkoutFailure("These workouts are no longer an active training pair.")
+        sessions.forEach { finishSession(it.sessionId, notesBySession.getValue(it.sessionId)) }
+    }
+
+    /** Persist a chosen load even before the first rep, using one unfinished slot. */
+    suspend fun setWorkingWeight(exerciseId: String, kg: Double?) = database.withTransaction {
+        val (exercise, _) = editableExercise(exerciseId)
+        val rows = dao.sets(exerciseId).filter { it.setType == WORKING }
+        if (rows.isEmpty()) {
+            saveSet(exerciseId, 1, exercise.plan.sides().first(), SetInput(kg, null), false)
+        } else for (row in rows) {
+            val complete = kg != null && row.reps != null && (row.status == COMPLETED || row.weightKg == null)
+            saveSet(exerciseId, row.setNumber, row.side, SetInput(kg, row.reps, row.notes), complete)
+        }
+    }
+
     /** Cancel retains recorded work but releases only this participant's active-session slot. */
     suspend fun cancelSession(id: String, notes: String) = database.withTransaction {
         val session = dao.session(id) ?: throw WorkoutFailure("Session not found on this phone.")

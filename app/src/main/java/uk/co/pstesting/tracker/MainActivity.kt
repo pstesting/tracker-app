@@ -6,17 +6,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import uk.co.pstesting.tracker.ui.TrackerTheme
+import uk.co.pstesting.tracker.ui.TrackerHeader
+import uk.co.pstesting.tracker.ui.TrackerNavigation
+import uk.co.pstesting.tracker.ui.TrackerColours
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,8 +39,8 @@ class MainActivity : ComponentActivity() {
 
     private val chooseAccount = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val name = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
-        if (result.resultCode == RESULT_OK && !name.isNullOrBlank()) connection.selectAccount(name)
-        else connection.authorisationFailed("Account selection cancelled. You can choose an account when ready.")
+        if (result.resultCode == RESULT_OK && !name.isNullOrBlank()) connection.chooseForSettings(name)
+
     }
     private val consent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         if (result.resultCode != RESULT_OK) connection.authorisationFailed("Google access was not granted. No operation was started.")
@@ -63,40 +62,78 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                var connectionPage by rememberSaveable { mutableStateOf(false) }
+            TrackerTheme {
+                var settings by rememberSaveable { mutableStateOf("") }
+                var history by rememberSaveable { mutableStateOf(false) }
                 val home by workouts.home.collectAsStateWithLifecycle()
                 val selectedId by workouts.selectedSessionId.collectAsStateWithLifecycle()
                 val observedSession by workouts.selectedSession.collectAsStateWithLifecycle()
                 val session = observedSession?.takeIf { it.session.sessionId == selectedId }
                 val partners = session?.session?.trainingGroupId?.let { group -> home.sessions.filter { it.trainingGroupId == group } }.orEmpty()
-                Scaffold { insets ->
-                    Column(Modifier.fillMaxSize().padding(insets)) {
-                        Row {
-                            TextButton(onClick = { connectionPage = false }) { Text("Workouts") }
-                            TextButton(onClick = { connectionPage = true }) { Text("Google connection") }
+                val openConnection = { connection.chooseForSettings(connection.accountName); settings = "sheets" }
+                val backSettings = { settings = if (settings == "sheets") "settings" else "" }
+                BackHandler(enabled = settings.isNotEmpty(), onBack = backSettings)
+                val notifications = remember { SnackbarHostState() }
+                val notice = workouts.message
+                LaunchedEffect(notice, selectedId, settings) {
+                    if (notice.isNotBlank() && selectedId == null && settings.isEmpty()) {
+                        notifications.showSnackbar(notice, withDismissAction = true, duration = SnackbarDuration.Short)
+                        workouts.clearMessage(notice)
+                    }
+                }
+                Scaffold(snackbarHost = { SnackbarHost(notifications) }) { insets ->
+                    Column(Modifier.fillMaxSize().padding(insets).imePadding()) {
+                        val backLabel = when {
+                            settings == "sheets" -> "Settings"
+                            settings.isNotEmpty() -> "Back"
+                            session == null -> null
+                            workouts.selectedExerciseId != null -> "Workout"
+                            history -> "History"
+                            else -> "Workouts"
                         }
-                        if (connectionPage) ConnectionScreen(connection, onChooseAccount = {
-                            try {
-                                chooseAccount.launch(AccountPicker.newChooseAccountIntent(AccountPicker.AccountChooserOptions.Builder()
-                                    .setAllowableAccountsTypes(listOf("com.google")).setAlwaysShowAccountPicker(true).build()))
-                            } catch (_: Exception) { connection.authorisationFailed("Google account selection is unavailable. Check Google Play services on this phone.") }
-                        }) else if (selectedId != null) {
-                            val notes = session?.session?.let { workouts.notesFor(it.sessionId, it.notes) }.orEmpty()
-                            val exerciseId = workouts.selectedExerciseId
-                            if (session != null && exerciseId != null) ExerciseScreen(requireNotNull(session), exerciseId, workouts.busy, if (workouts.pendingSaves > 0) "Saving edits…" else workouts.message,
-                                partners, workouts::openSession, onBack = { workouts.openExercise(null) },
-                                draftFor = workouts::setDraft, onChange = workouts::changeSet, onSave = workouts::saveSet,
-                                onSkip = workouts::setSkipped, onNotes = workouts::saveExerciseNotes, onIncrease = workouts::setNextIncrease, onResetIncrease = workouts::resetNextIncrease)
-                            else SessionScreen(session, notes, workouts.busy, workouts.message,
-                                onNotesChanged = { value -> session?.session?.let { workouts.changeNotes(it.sessionId, value) } },
-                                onClose = { workouts.openSession(null) },
-                                onSave = workouts::saveAndClose, onFinish = workouts::finishSession,
-                                partners = partners, onSwitch = workouts::openSession, onExercise = workouts::openExercise,
-                                onCancel = workouts::cancelSession, onDiscard = workouts::discardSession)
-                        } else WorkoutHomeScreen(home, workouts.busy, workouts.message,
-                            onConnect = { connectionPage = true }, onSelectPerson = workouts::selectPerson,
-                            onStart = workouts::startSession, onOpenSession = workouts::openSession, onTogether = workouts::startTogether)
+                        TrackerHeader(backLabel, settings.isNotEmpty() || !workouts.busy, onBack = {
+                            when {
+                                settings.isNotEmpty() -> backSettings()
+                                workouts.selectedExerciseId != null -> workouts.openExercise(null)
+                                session?.session?.status == uk.co.pstesting.tracker.data.SessionEntity.ACTIVE ->
+                                    workouts.saveAndClose(session.session.sessionId, workouts.notesFor(session.session.sessionId, session.session.notes))
+                                else -> workouts.openSession(null)
+                            }
+                        }, onSettings = if (settings.isEmpty()) ({ settings = "settings" }) else null)
+                        when {
+                            settings == "settings" -> Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Settings", style = MaterialTheme.typography.headlineLarge)
+                                Surface(onClick = openConnection, modifier = Modifier.fillMaxWidth(), color = TrackerColours.card,
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, TrackerColours.line)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                        Text("Google Sheets", style = MaterialTheme.typography.titleMedium)
+                                        Text(connection.accountName ?: "Choose Google account", style = MaterialTheme.typography.bodySmall)
+                                        Text(if (connection.workbook.isBlank()) "No spreadsheet assigned" else "Spreadsheet assigned", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                            settings == "sheets" -> ConnectionScreen(connection, onChooseAccount = {
+                                try {
+                                    chooseAccount.launch(AccountPicker.newChooseAccountIntent(AccountPicker.AccountChooserOptions.Builder()
+                                        .setAllowableAccountsTypes(listOf("com.google")).setAlwaysShowAccountPicker(true).build()))
+                                } catch (_: Exception) { connection.authorisationFailed("Google account selection is unavailable. Check Google Play services on this phone.") }
+                            })
+                            selectedId != null && session == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                            session != null -> {
+                                val exercise = workouts.selectedExerciseId
+                                if (exercise == null) SessionScreen(session, partners, workouts, session.session.writerDeviceId == home.writerDeviceId)
+                                else ExerciseScreen(session, exercise, workouts.busy, workouts.message, partners,
+                                    workouts::openSession, { workouts.openExercise(null) }, workouts)
+                            }
+                            else -> {
+                                Box(Modifier.weight(1f)) {
+                                    WorkoutHomeScreen(home, workouts.busy, openConnection, workouts::selectPerson,
+                                        workouts::startSession, workouts::openSession, workouts::startTogether, history)
+                                }
+                                TrackerNavigation(history) { history = it }
+                            }
+                        }
                     }
                 }
             }

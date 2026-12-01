@@ -1,10 +1,10 @@
 package uk.co.pstesting.tracker.ui
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,12 +21,11 @@ internal fun SessionActions(session: SessionEntity, notes: String, busy: Boolean
     onCancel: (String, String) -> Unit, onDiscard: (String) -> Unit) {
     if ((session.syncState != SessionEntity.LOCAL_ONLY && !(session.status != SessionEntity.ACTIVE && session.syncState in listOf("Queued","Synced"))) || session.status !in listOf(SessionEntity.ACTIVE, SessionEntity.COMPLETED, SessionEntity.CANCELLED)) return
     var action by rememberSaveable(session.sessionId) { mutableStateOf<String?>(null) }
-    Column {
-        if (session.status == SessionEntity.ACTIVE) OutlinedButton(onClick = { action = "cancel" }, enabled = !busy,
-            modifier = Modifier.fillMaxWidth()) { Text("Cancel workout") }
-        TextButton(onClick = { action = "discard" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text("Discard session", color = MaterialTheme.colorScheme.error)
-        }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (session.status == SessionEntity.ACTIVE) WorkoutButton("Cancel workout", { action = "cancel" },
+            Modifier.weight(1f), enabled = !busy, detail = "Keep in history")
+        WorkoutButton("Discard workout", { action = "discard" }, Modifier.weight(1f), enabled = !busy,
+            detail = "Remove session", destructive = true)
     }
     val selected = action ?: return
     val cancelling = selected == "cancel"

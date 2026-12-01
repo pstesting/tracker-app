@@ -120,10 +120,37 @@ class ConnectionViewModel(
         mutableStateOf(state.get<String>("account") ?: preferences.getString("account", null))
         private set
 
+    var accountChoice by mutableStateOf(state.get<String>("accountChoice") ?: accountName.orEmpty())
+        private set
+
+    fun chooseForSettings(name: String?) {
+        accountChoice = name.orEmpty()
+        state["accountChoice"] = accountChoice
+    }
+
+    fun saveConnection(input: String) {
+        if (busy) return
+        val id = if (input.isBlank()) "" else try { spreadsheetId(input) } catch (e: ProbeFailure) {
+            status = e.message.orEmpty()
+            return
+        }
+        val pause = accountName.orEmpty() != accountChoice || (syncEnabled && id != syncWorkbook)
+        val account = accountChoice.takeIf { it.isNotBlank() }
+        val edit = preferences.edit().putString("workbook", id).putString("account", account)
+        if (pause) edit.putBoolean("sync_enabled", false)
+        edit.apply()
+        if (pause) syncEnabled = false
+        workbook = id
+        state["workbook"] = id
+        accountName = account
+        state["account"] = account
+        status = "Google Sheets settings saved on this phone."
+    }
+
     var busy by mutableStateOf(false)
         private set
 
-    var status by mutableStateOf("Choose a Google account and paste the ET-0 test workbook link.")
+    var status by mutableStateOf("Choose the Google account with access to your workout spreadsheet.")
         private set
 
     var pending by mutableStateOf<PendingProbe?>(null)

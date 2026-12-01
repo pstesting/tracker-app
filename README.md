@@ -2,11 +2,13 @@
 
 Android workout tracker for two participants, with offline session recording and Google Sheets as the shared review record.
 
-## Current slice: ET-4 Sheets sync and shared history
+## Recording a workout
 
-ET-0 through ET-3a are accepted and merged. ET-4 queues finished/cancelled workouts for verified Sheets upload, reconciles interrupted requests, imports the other phone's history and extends discard to shared data. It also assigns missing workout IDs and creates current-history review views. See [ET-4 setup, build and phone checks](docs/ET-4.md).
+Choose a participant and workout on the **Workouts** tab. For a shared visit, select **Train together** and choose the other participant’s workout. Enter the working weight once per exercise, then type the reps for each set. Per-side exercises have a row for each side. **Details** contains exercise notes, previous results, load adjustments and skip.
 
-Enable sync for the chosen workbook in Google Sheets connection. Pending uploads run while the app is open and online; use Sync now to refresh incoming history. Active workouts stay on their recording phone. Imported visits are read-only; discard shared visits on their recording phone. Cancelled/deleted sessions do not drive new progression suggestions, and existing suggestions remain frozen. Room upgrades preserve earlier data. The dedicated UI phase remains in [the roadmap](docs/ROADMAP.md).
+Use **Finish for …** when one person is done or **Finish both** to save both visits together. **Cancel workout** keeps the selected visit in history. **Discard workout** removes it and queues shared deletion if it has already reached Sheets. Use the **History** tab to review closed visits.
+
+Open **Settings → Google Sheets** to choose the Google account, assign the workbook by link or ID and save the settings. Refresh the plans for offline training. Enable sync for the chosen workbook to upload closed sessions while the app is open and online. **Sync now** refreshes incoming history. See [ET-4 setup and phone checks](docs/ET-4.md).
 
 ## Google connection
 

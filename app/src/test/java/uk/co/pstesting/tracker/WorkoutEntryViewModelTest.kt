@@ -50,6 +50,64 @@ class WorkoutEntryViewModelTest {
             Thread.sleep(5)
         } while (true)
     }
+    @Test fun `resumed bodyweight set with blank saved load completes at zero when reps are entered`(): Unit = runBlocking {
+        val plan = examplePlan("bodyweight_participant", weight = 0.0).copy(weightBasis = "Bodyweight",
+            equipment = "Bodyweight", repetitionMode = "Together", progression = "Manual")
+        repository.replaceCatalogue("example_workbook", listOf(plan))
+        val visit = repository.startSession(plan.personId, plan.workoutId)
+        val exercise = repository.sessionDetails(visit)!!.exercises.single()
+        val id = exercise.sessionExerciseId
+        repository.saveSet(id, 1, TOGETHER, SetInput(null, 4, "Previous note"), false)
+        model.openSession(visit)
+        val original = database.trackerDao().sets(id).single()
+        assertNull(original.weightKg)
+        assertEquals(DRAFT, original.status)
+        val kg = model.workingWeight(exercise, listOf(original))
+        assertEquals("0", kg)
+        val draft = model.setDraft(id, 1, TOGETHER, original, 0.0)
+        model.changeSet(id, 1, TOGETHER, draft.copy(weight = kg, reps = "9"), bodyweight = true, autoComplete = true)
+        awaitWrites()
+        val saved = database.trackerDao().sets(id).single()
+        assertEquals(original.setId, saved.setId)
+        assertEquals(0.0, saved.weightKg)
+        assertEquals(9, saved.reps)
+        assertEquals(COMPLETED, saved.status)
+        assertEquals("Previous note", saved.notes)
+    }
+
+    @Test fun `shared load and inline reps survive finishing both with separate notes`(): Unit = runBlocking {
+        val a = repository.sessionDetails(ids[0])!!.exercises.single().sessionExerciseId
+        val b = repository.sessionDetails(ids[1])!!.exercises.single().sessionExerciseId
+        model.changeSet(a, 1, LEFT, SetDraft("10", "0", "left note"), false, true)
+        model.changeSet(a, 1, RIGHT, SetDraft("10", "8", ""), false, true)
+        model.changeWeight(a, "12.5", false)
+        model.changeWeight(b, "5", false)
+        model.changeNotes(ids[1], "Partner note")
+        model.finishTogether(ids)
+        awaitWrites()
+        val first = repository.sessionDetails(ids[0])!!
+        val second = repository.sessionDetails(ids[1])!!
+        assertEquals(SessionEntity.COMPLETED, first.session.status)
+        assertEquals(SessionEntity.COMPLETED, second.session.status)
+        assertTrue(first.sets.all { it.weightKg == 12.5 && it.status == COMPLETED })
+        assertEquals(mapOf(LEFT to 0, RIGHT to 8), first.sets.associate { it.side to it.reps })
+        assertEquals("left note", first.sets.single { it.side == LEFT }.notes)
+        assertEquals("Partner note", second.session.notes)
+        assertEquals(5.0, second.sets.single().weightKg)
+        assertNull(second.sets.single().reps)
+        assertEquals(DRAFT, second.sets.single().status)
+    }
+
+    @Test fun `invalid partner entry leaves both sessions active`(): Unit = runBlocking {
+        val b = repository.sessionDetails(ids[1])!!.exercises.single().sessionExerciseId
+        model.changeWeight(b, "5,", false)
+        model.finishTogether(ids); awaitWrites()
+        for (id in ids) assertEquals(SessionEntity.ACTIVE, repository.sessionDetails(id)!!.session.status)
+        model.changeWeight(b, "5,25", false)
+        model.finishTogether(ids); awaitWrites()
+        for (id in ids) assertEquals(SessionEntity.COMPLETED, repository.sessionDetails(id)!!.session.status)
+    }
+
     @Test fun `queued rapid edits save unfinished and explicit save completes the latest value`(): Unit = runBlocking {
         val exercise = repository.sessionDetails(ids.first())!!.exercises.single()
         val id = exercise.sessionExerciseId

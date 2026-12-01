@@ -41,12 +41,12 @@ class SessionActionsTest {
         val discarded = mutableListOf<String>()
         compose.setContent { MaterialTheme { SessionActions(selected, "", false, { _, _ -> }, { discarded.add(it) }) } }
         compose.onNodeWithText("Cancel workout").assertDoesNotExist()
-        compose.onNodeWithText("Discard session").performClick()
+        compose.onNodeWithText("Discard workout").performClick()
         compose.runOnIdle { assertTrue(discarded.isEmpty()) }
         compose.onNodeWithText("Permanently discard").performClick()
         compose.runOnIdle { selected = session("cancelled", SessionEntity.CANCELLED) }
         compose.onNodeWithText("Cancel workout").assertDoesNotExist()
-        compose.onNodeWithText("Discard session").performClick()
+        compose.onNodeWithText("Discard workout").performClick()
         compose.onNodeWithText("Permanently discard").performClick()
         compose.runOnIdle { assertEquals(listOf("finished", "cancelled"), discarded) }
     }
@@ -54,7 +54,7 @@ class SessionActionsTest {
         var discarded: String? = null
         val restoration = StateRestorationTester(compose)
         restoration.setContent { MaterialTheme { SessionActions(session(), "", false, { _, _ -> }, { discarded = it }) } }
-        compose.onNodeWithText("Discard session").performClick()
+        compose.onNodeWithText("Discard workout").performClick()
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("Discard this session?").assertIsDisplayed()
         compose.runOnIdle { assertNull(discarded) }
@@ -65,18 +65,18 @@ class SessionActionsTest {
         var selected by mutableStateOf(session())
         compose.setContent { MaterialTheme { SessionActions(selected, "", true, { _, _ -> }, {}) } }
         compose.onNodeWithText("Cancel workout").assertIsNotEnabled()
-        compose.onNodeWithText("Discard session").assertIsNotEnabled()
+        compose.onNodeWithText("Discard workout").assertIsNotEnabled()
         compose.runOnIdle { selected = selected.copy(syncState = "Synced") }
         compose.onNodeWithText("Cancel workout").assertDoesNotExist()
-        compose.onNodeWithText("Discard session").assertDoesNotExist()
+        compose.onNodeWithText("Discard workout").assertDoesNotExist()
     }
     @Test fun `cancelled session history opens review without a resume action`() {
         var opened: String? = null
         val cancelled = session(status = SessionEntity.CANCELLED)
         val home = WorkoutHome(people = listOf(PersonEntity("example_a", "Example A", true)), sessions = listOf(cancelled), selectedPersonId = "example_a", loading = false)
-        compose.setContent { MaterialTheme { WorkoutHomeScreen(home, false, "", {}, {}, { _, _ -> }, { opened = it }, { _, _, _, _ -> }) } }
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Review cancelled session"))
-        compose.onNodeWithText("Review cancelled session").performClick()
+        compose.setContent { MaterialTheme { WorkoutHomeScreen(home, false, {}, {}, { _, _ -> }, { opened = it }, { _, _, _, _ -> }, history = true) } }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Review cancelled session"))
+        compose.onNodeWithContentDescription("Review cancelled session").performClick()
         compose.runOnIdle { assertEquals("example_session", opened) }
         compose.onNodeWithText("Resume session").assertDoesNotExist()
     }
